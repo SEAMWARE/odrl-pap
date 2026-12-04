@@ -53,6 +53,12 @@ public class OdrlMapper {
      */
     private static final String NO_MAPPING_TEMPLATE = "No mapping for the %s `%s` configured.";
 
+    /**
+     * Wraps a member of a logical constraint, so that an undefined member (e.g. a missing jwt claim) counts as
+     * {@code false} instead of making the whole member list, and thus the logical constraint, undefined.
+     */
+    static final String LOGICAL_MEMBER_TEMPLATE = "true in [member_result | member_result := %s]";
+
     private static final NamespacedValue ODRL_AND_SEQUENCE = new NamespacedValue("odrl", "andSequence");
     private final ObjectMapper objectMapper;
     private final MappingConfiguration mappingConfiguration;
@@ -356,7 +362,7 @@ public class OdrlMapper {
             }
             var constraint = getConstraint(concreteType, constraintMap);
             packagesToImport.addAll(constraint.packagesToImport());
-            constraintListStringJoiner.add(constraint.constraint());
+            constraintListStringJoiner.add(String.format(LOGICAL_MEMBER_TEMPLATE, constraint.constraint()));
         }
         String constraintsParameter = String.format("[%s]", constraintListStringJoiner);
         RegoMethod regoOperand = getFromConfig(OdrlAttribute.OPERAND, namespacedOperand);

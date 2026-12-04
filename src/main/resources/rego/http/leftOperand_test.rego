@@ -1,6 +1,8 @@
 package http.leftOperand_test
 
 import data.http.leftOperand
+import data.odrl.operand
+import data.odrl.operator
 
 # -----------------------
 # Tests for http:path
@@ -69,4 +71,54 @@ test_jwt_value_missing_claim if {
 test_jwt_value_empty_payload if {
 	token_payload := {}
 	not leftOperand.jwt_value(token_payload, "$.sub")
+}
+
+# -----------------------
+# Tests for http:jwt_value in logical constraints
+# -----------------------
+test_jwt_value_or_missing_claim_and_true_member if {
+	token_payload := {"sub": "alice"}
+	operand.or_operand([
+		true in [member_result | member_result := operator.eq_operator(leftOperand.jwt_value(token_payload, "$.missing"), "x")],
+		true in [member_result | member_result := true],
+	])
+}
+
+test_jwt_value_or_missing_claim_and_false_member if {
+	token_payload := {"sub": "alice"}
+	not operand.or_operand([
+		true in [member_result | member_result := operator.eq_operator(leftOperand.jwt_value(token_payload, "$.missing"), "x")],
+		true in [member_result | member_result := false],
+	])
+}
+
+test_jwt_value_and_neq_on_missing_claim if {
+	token_payload := {"sub": "alice"}
+	not operand.and_operand([
+		true in [member_result | member_result := operator.n_eq_operator(leftOperand.jwt_value(token_payload, "$.missing"), "x")],
+		true in [member_result | member_result := true],
+	])
+}
+
+test_jwt_value_xone_missing_claim_and_true_member if {
+	token_payload := {"sub": "alice"}
+	operand.only_one_operand([
+		true in [member_result | member_result := operator.eq_operator(leftOperand.jwt_value(token_payload, "$.missing"), "x")],
+		true in [member_result | member_result := true],
+	])
+}
+
+test_jwt_value_or_without_token if {
+	operand.or_operand([
+		true in [member_result | member_result := operator.eq_operator(leftOperand.jwt_value(data.no_token, "$.sub"), "alice")],
+		true in [member_result | member_result := true],
+	])
+}
+
+test_jwt_value_and_present_claim if {
+	token_payload := {"sub": "alice"}
+	operand.and_operand([
+		true in [member_result | member_result := operator.eq_operator(leftOperand.jwt_value(token_payload, "$.sub"), "alice")],
+		true in [member_result | member_result := true],
+	])
 }
