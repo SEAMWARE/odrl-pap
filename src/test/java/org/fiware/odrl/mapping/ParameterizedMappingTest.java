@@ -12,7 +12,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +54,8 @@ class ParameterizedMappingTest {
     private static final String SUBJECT = "alice";
     private static final String OTHER_SUBJECT = "bob";
     private static final String ROLE = "admin";
+    /** The policy used as {@code http:jwtValue} example in the README. */
+    private static final String JWT_VALUE_EXAMPLE = "/examples/http/jwt-value.json";
 
     private static MappingConfiguration mappingConfiguration;
 
@@ -169,7 +173,9 @@ class ParameterizedMappingTest {
                         createPolicy(jwtLeftOperand(JWT_SUB_PATH), "odrl:isAnyOf", List.of(SUBJECT, OTHER_SUBJECT)),
                         List.of(subIsAnyOf)),
                 Arguments.of("assignee refinement with odrl:hasPart",
-                        withAssigneeRefinement(hasPartConstraint), List.of(rolesHasPart))
+                        withAssigneeRefinement(hasPartConstraint), List.of(rolesHasPart)),
+                Arguments.of("README example " + JWT_VALUE_EXAMPLE,
+                        loadExample(JWT_VALUE_EXAMPLE), List.of(rolesHasPart))
         );
     }
 
@@ -291,6 +297,16 @@ class ParameterizedMappingTest {
                 "odrl:source", "urn:user",
                 "odrl:refinement", List.of(constraint)));
         return policy;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> loadExample(String path) {
+        try (InputStream is = ParameterizedMappingTest.class.getResourceAsStream(path)) {
+            assertNotNull(is, path + " should be on the classpath");
+            return OBJECT_MAPPER.readValue(is, Map.class);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static String jwtValueOf(String path) {
