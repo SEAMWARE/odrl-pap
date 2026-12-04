@@ -3,7 +3,8 @@
 ## Parameterized operands
 
 Some operands need an additional parameter from the policy - for example `http:bodyValue`, which needs
-the path of the body-element to read, or `ovc:leftOperand`, which needs the JSON-path of the claim.
+the path of the body-element to read, `http:jwtValue`, which needs the JSON-path of the claim in the
+bearer jwt, or `ovc:leftOperand`, which needs the JSON-path of the claim.
 Such an operand has to be written as the namespaced key itself, carrying the parameter as its value:
 
 ```json
@@ -161,3 +162,4 @@ the number of required parameters per mapping as `parameterCount`.
 | operator | http:isInPath | default | check that left operand is in the path of the right operand |
 | leftOperand | http:path | path(http_part) | returns the currently requested path |
 | leftOperand | http:bodyValue | body_value(body, | retrieves the value of the body content at the given path. |
+| leftOperand | http:jwtValue | jwt_value(token_payload, | retrieves the value of the claim at the given path from the decoded jwt of the request. |
