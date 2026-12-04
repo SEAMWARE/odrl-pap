@@ -126,6 +126,7 @@ class ParameterizedMappingTest {
      * Verifies that {@code http:jwtValue} is resolved in every constraint position - permission constraint,
      * logical constraint and target/assignee refinement - and that members of a logical constraint are wrapped,
      * so that a missing claim counts as a false member instead of making the whole logical constraint undefined.
+     * Inside {@code odrl:xone} nothing is wrapped, so a missing claim keeps denying there.
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("jwtValuePositions")
@@ -143,6 +144,9 @@ class ParameterizedMappingTest {
                 "The generated rego should not contain an unresolved parameter: " + rego);
     }
 
+    /**
+     * Policies with {@code http:jwtValue} in each constraint position, with the rego fragments they must produce.
+     */
     static Stream<Arguments> jwtValuePositions() {
         String subEq = String.format("odrl_operator.eq_operator(%s,\"%s\")", jwtValueOf(JWT_SUB_PATH), SUBJECT);
         String subIsAnyOf = String.format("odrl_operator.is_any_of_operator(%s,[\"%s\", \"%s\"])",
@@ -167,6 +171,21 @@ class ParameterizedMappingTest {
                 Arguments.of("odrl:and logical constraint",
                         withPermissionConstraint(logicalConstraint("odrl:and", isAnyOfConstraint, hasPartConstraint)),
                         List.of("odrl_operand.and_operand(", logicalMember(subIsAnyOf), logicalMember(rolesHasPart))),
+                Arguments.of("odrl:andSequence logical constraint",
+                        withPermissionConstraint(logicalConstraint("odrl:andSequence", eqConstraint, hasPartConstraint)),
+                        List.of("odrl_operand.and_sequence_operand(", logicalMember(subEq), logicalMember(rolesHasPart))),
+                Arguments.of("odrl:xone logical constraint, members not wrapped",
+                        withPermissionConstraint(logicalConstraint("odrl:xone", eqConstraint, hasPartConstraint)),
+                        List.of(String.format("odrl_operand.only_one_operand([%s,%s])", subEq, rolesHasPart))),
+                Arguments.of("odrl:or inside odrl:xone, members not wrapped",
+                        withPermissionConstraint(logicalConstraint("odrl:xone",
+                                logicalConstraint("odrl:or", eqConstraint, hasPartConstraint), isAnyOfConstraint)),
+                        List.of(String.format("odrl_operand.only_one_operand([odrl_operand.or_operand([%s,%s]),%s])",
+                                subEq, rolesHasPart, subIsAnyOf))),
+                Arguments.of("odrl:or inside a target refinement",
+                        withTargetRefinement(logicalConstraint("odrl:or", eqConstraint, hasPartConstraint)),
+                        List.of(logicalMember(String.format("odrl_operand.or_operand([%s,%s])",
+                                logicalMember(subEq), logicalMember(rolesHasPart))))),
                 Arguments.of("target refinement with odrl:eq",
                         createPolicy(jwtLeftOperand(JWT_SUB_PATH), "odrl:eq", SUBJECT), List.of(subEq)),
                 Arguments.of("target refinement with odrl:isAnyOf",
@@ -284,6 +303,18 @@ class ParameterizedMappingTest {
     private static Map<String, Object> withPermissionConstraint(Map<String, Object> constraint) {
         Map<String, Object> policy = createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH));
         permissionOf(policy).put("odrl:constraint", constraint);
+        return policy;
+    }
+
+    /**
+     * Creates the default policy, with its target refinement replaced by the given constraint.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> withTargetRefinement(Map<String, Object> constraint) {
+        Map<String, Object> policy = createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH));
+        Map<String, Object> target = new LinkedHashMap<>((Map<String, Object>) permissionOf(policy).get("odrl:target"));
+        target.put("odrl:refinement", List.of(constraint));
+        permissionOf(policy).put("odrl:target", target);
         return policy;
     }
 

@@ -20,6 +20,21 @@ Referencing it via `"odrl:leftOperand": {"@id": "http:bodyValue"}` provides no p
 rejected with a `400`, since the generated rego would be incomplete. The `/mappings` endpoint reports
 the number of required parameters per mapping as `parameterCount`.
 
+## Missing values in logical constraints
+
+If a member of `odrl:and`, `odrl:andSequence` or `odrl:or` cannot be evaluated, for example because a body
+value, a JWT claim or a credential claim does not exist, that member counts as `false`. The other members are
+evaluated as usual, so `odrl:or` with one missing value and one true member permits.
+
+`odrl:xone` is the exception: if any value inside it is missing, also in a nested logical constraint, the whole
+`odrl:xone` is `false`. Otherwise a caller could turn a denial into a permission by leaving out a token or a body
+value that makes another member true.
+
+A top-level constraint with a missing value is always `false`, also for `odrl:neq` and `odrl:isNoneOf`.
+
+The rego is generated when a policy is saved. Policies saved before this behaviour was introduced keep the old
+behaviour, where a missing value made the whole logical constraint `false`, until they are saved again.
+
 ## dome
 
 | ODRL Class | ODRL Key | Rego-Method | Description |

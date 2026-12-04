@@ -287,12 +287,12 @@ curl -X POST http://localhost:8181/ -H 'Content-Type: application/json' -d '{
 }'
 ```
 
-### Claims of the JWT
+### Reading claims from the JWT (http:jwtValue)
 
 The leftOperand `http:jwtValue` reads a claim from the JWT of the request. Like `ovc:leftOperand`, it takes the
 JSON-path of the claim as its value. The following policy (also available
-as [example](src/test/resources/examples/http/jwt-value.json)) allows reading the entity only if the claim
-`realm_access.roles` of the token contains `admin`:
+as [example](src/test/resources/examples/http/jwt-value.json)) allows `odrl:read` on the product offering only if the
+claim `realm_access.roles` of the bearer token contains `admin`:
 
 ```shell
 curl -X PUT http://localhost:8081/policy/jwt-admin  -H 'Content-Type: application/json' -d '{
@@ -344,12 +344,17 @@ With the roles `["reader"]` (token `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3M
 the request is denied.
 
 Things to keep in mind:
-- The JWT is the bearer token of the `Authorization` header. The PAP only decodes it and does **not** verify its
-  signature. Verification has to happen before, e.g. in the API gateway.
+- The JWT is the bearer token of the `Authorization` header. The PAP only decodes it. It does **not** verify the
+  signature and does **not** check `exp` or `nbf`. The API gateway has to verify exactly this `Authorization` token
+  on every route that such a policy covers. On a route without that verification, anyone can create a token with
+  any claims, e.g. `"realm_access":{"roles":["admin"]}`.
 - Paths use the dot notation of `http:bodyValue` and `ovc:leftOperand` (`$.a.b.c`). Array indices are not supported.
 - If the request has no token or the claim does not exist, the constraint using it is `false`, whatever the operator.
-  `odrl:neq` or `odrl:isNoneOf` do not allow access in that case. Inside `odrl:or`, `odrl:xone` or `odrl:and`, only that
-  member is `false`, the other members are evaluated as usual.
+  `odrl:neq` or `odrl:isNoneOf` do not allow access in that case. Inside `odrl:and`, `odrl:andSequence` or `odrl:or`,
+  only that member is `false` and the other members are evaluated as usual. Inside `odrl:xone`, a missing value makes
+  the whole `odrl:xone` `false`. This applies to every operand whose value can be missing, for example
+  `http:bodyValue` and `ovc:leftOperand`.
+  See [Missing values in logical constraints](doc/REGO.md#missing-values-in-logical-constraints).
 
 ### JSON-LD
 
