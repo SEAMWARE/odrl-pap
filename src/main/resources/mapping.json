@@ -225,6 +225,11 @@
         "description": "Returns the value from the requested element in the http-body. Requires the body to be in json-format",
         "regoPackage": "http.leftOperand as http_lo",
         "regoMethod": "http_lo.body_value(helper.http_part.body, %s)"
+      },
+      "jwtValue": {
+        "description": "Returns the value of the claim at the given json-path (e.g. $.realm_access.roles) from the bearer jwt of the http-request. The jwt is only decoded: neither its signature nor exp/nbf are checked, so the gateway has to verify it.",
+        "regoPackage": "http.leftOperand as http_lo",
+        "regoMethod": "http_lo.jwt_value(helper.decoded_token_payload, %s)"
       }
     },
     "vc": {

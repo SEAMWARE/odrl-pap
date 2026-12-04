@@ -18,6 +18,8 @@ describe('default mappings', () => {
   it('counts parameters like the backend', () => {
     const body = DEFAULT_MAPPINGS.leftOperands?.find((m) => m.name === 'http:bodyValue');
     expect(body?.parameterCount).toBe(1);
+    const jwt = DEFAULT_MAPPINGS.leftOperands?.find((m) => m.name === 'http:jwtValue');
+    expect(jwt?.parameterCount).toBe(1);
     const path = DEFAULT_MAPPINGS.leftOperands?.find((m) => m.name === 'http:path');
     expect(path?.parameterCount).toBe(0);
   });

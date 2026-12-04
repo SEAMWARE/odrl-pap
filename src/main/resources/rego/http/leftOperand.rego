@@ -10,12 +10,19 @@ path(http_part) := path if {
 
 ## http:bodyValue
 # retrieves the value of the body content at the given path.
-body_value(body, value_path) := property if {
+body_value(body, value_path) := value_at_path(body, value_path)
+
+## http:jwtValue
+# retrieves the value of the claim at the given path from the decoded jwt of the request.
+jwt_value(token_payload, claim_path) := value_at_path(token_payload, claim_path)
+
+# value of the json document at the given "$.a.b" path, undefined if the path does not exist.
+value_at_path(document, value_path) := property if {
 	# split the path into an array of keys - e.g. "$.my.fancy.property" becomes ["my","fancy","property"]
 	key_array := split(trim_prefix(value_path, "$."), ".")
 
-	# walk through the body, providing tuples of path array & value - e.g. [["my","fancy","property"], "value]
-	walk(body, walked_tuple)
+	# walk through the document, providing tuples of path array & value - e.g. [["my","fancy","property"], "value]
+	walk(document, walked_tuple)
 
 	# check that we found the property keyed by our path
 	walked_tuple[0] == key_array

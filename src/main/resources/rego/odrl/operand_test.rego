@@ -73,3 +73,39 @@ test_only_one_operand_more_than_one_true if {
 	query3 := operator.eq_operator("c", "d") # false
 	operand.only_one_operand([query1, query2, query3]) == false
 }
+
+# -----------------------
+# Undefined members, in the form OdrlMapper.LOGICAL_MEMBER_TEMPLATE renders them.
+# odrl:xone members are not wrapped, so an undefined member keeps xone undefined.
+# -----------------------
+test_or_undefined_member_counts_as_false if {
+	operand.or_operand([
+		true in [member_result | member_result := operator.eq_operator(data.missing, "x")],
+		true in [member_result | member_result := true],
+	])
+}
+
+test_or_undefined_and_false_member_is_false if {
+	not operand.or_operand([
+		true in [member_result | member_result := operator.eq_operator(data.missing, "x")],
+		true in [member_result | member_result := false],
+	])
+}
+
+test_and_undefined_neq_member_is_false if {
+	not operand.and_operand([
+		true in [member_result | member_result := operator.n_eq_operator(data.missing, "x")],
+		true in [member_result | member_result := true],
+	])
+}
+
+# a rule, because `not` would not cover the undefined call nested in the array
+xone_with_undefined_member if operand.only_one_operand([operator.eq_operator(data.missing, "x"), true])
+
+test_xone_undefined_member_is_undefined if {
+	not xone_with_undefined_member
+}
+
+test_xone_defined_members if {
+	operand.only_one_operand([operator.eq_operator("x", "x"), false])
+}

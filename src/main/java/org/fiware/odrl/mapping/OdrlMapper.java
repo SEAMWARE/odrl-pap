@@ -53,7 +53,18 @@ public class OdrlMapper {
      */
     private static final String NO_MAPPING_TEMPLATE = "No mapping for the %s `%s` configured.";
 
+    /**
+     * Wraps a member of a logical constraint, so that an undefined member (e.g. a missing jwt claim) counts as
+     * {@code false} instead of making the whole member list, and thus the logical constraint, undefined.
+     */
+    static final String LOGICAL_MEMBER_TEMPLATE = "true in [member_result | member_result := %s]";
+
     private static final NamespacedValue ODRL_AND_SEQUENCE = new NamespacedValue("odrl", "andSequence");
+    /**
+     * Members of {@code odrl:xone} are never wrapped (recursively), so a missing value keeps it undefined, i.e. denied.
+     * Wrapping would let a caller turn a deny into a permit by leaving out a token or body value.
+     */
+    private static final NamespacedValue ODRL_XONE = new NamespacedValue("odrl", "xone");
     private final ObjectMapper objectMapper;
     private final MappingConfiguration mappingConfiguration;
     private final List<TypeVerifier> typeVerifiers;
@@ -227,7 +238,7 @@ public class OdrlMapper {
             if (isConstraint) {
                 String constraintType = constraintMapper.getType(entry.getKey(), entry.getValue());
                 if (entry.getValue() instanceof List<?> constraints) {
-                    var constraint = toLogicalConstraintString(constraintType, ODRL_AND_SEQUENCE, constraints);
+                    var constraint = toLogicalConstraintString(constraintType, ODRL_AND_SEQUENCE, constraints, true);
                     mappingResult.addRule(constraint.constraint());
                     constraint.packagesToImport().forEach(mappingResult::addImport);
                 } else {
@@ -294,7 +305,7 @@ public class OdrlMapper {
         }
         if (theRefinementCollection.get(REFINEMENT_KEY) instanceof List<?> constraintsList) {
             // list of constraints -> and_sequence
-            var constraint = toLogicalConstraintString(OdrlConstants.TYPE_LOGICAL_CONSTRAINT, ODRL_AND_SEQUENCE, constraintsList);
+            var constraint = toLogicalConstraintString(OdrlConstants.TYPE_LOGICAL_CONSTRAINT, ODRL_AND_SEQUENCE, constraintsList, true);
             mappingResult.addRule(constraint.constraint());
             constraint.packagesToImport().forEach(mappingResult::addImport);
             return;
@@ -309,11 +320,11 @@ public class OdrlMapper {
         verifyObject(refinementObject);
 
         if (type.equals(TYPE_LOGICAL_CONSTRAINT)) {
-            var constraint = getLogicalConstraint(TYPE_LOGICAL_CONSTRAINT, refinementObject);
+            var constraint = getLogicalConstraint(TYPE_LOGICAL_CONSTRAINT, refinementObject, true);
             mappingResult.addRule(constraint.constraint());
             constraint.packagesToImport().forEach(mappingResult::addImport);
         } else if (constraintMapper.isConstraint(type)) {
-            var constraint = getConstraint(type, refinementObject);
+            var constraint = getConstraint(type, refinementObject, true);
             mappingResult.addRule(constraint.constraint());
             constraint.packagesToImport().forEach(mappingResult::addImport);
         } else {
@@ -321,7 +332,7 @@ public class OdrlMapper {
         }
     }
 
-    private Constraint getLogicalConstraint(String type, Map<String, Object> logicalConstraint) throws MappingException {
+    private Constraint getLogicalConstraint(String type, Map<String, Object> logicalConstraint, boolean wrapMembers) throws MappingException {
 
         verifyObject(logicalConstraint);
 
@@ -332,17 +343,23 @@ public class OdrlMapper {
         NamespacedValue namespacedOperand = getNamespaced(operand);
         Object operandObject = logicalConstraint.get(operand);
         if (operandObject instanceof List<?> constraintList) {
-            return toLogicalConstraintString(type, namespacedOperand, constraintList);
+            return toLogicalConstraintString(type, namespacedOperand, constraintList, wrapMembers);
         } else {
             Map<String, Object> operandMap = convertToMap(logicalConstraint.get(operand));
             if (operandMap.containsKey(OdrlConstants.LIST_KEY) && operandMap.get(OdrlConstants.LIST_KEY) instanceof List<?> constraintList) {
-                return toLogicalConstraintString(type, namespacedOperand, constraintList);
+                return toLogicalConstraintString(type, namespacedOperand, constraintList, wrapMembers);
             }
             throw new MappingException("Only @list is supported as a key in an operand.");
         }
     }
 
-    private Constraint toLogicalConstraintString(String type, NamespacedValue namespacedOperand, List<?> constraints) throws MappingException {
+    /**
+     * Renders a logical constraint. With {@code wrapMembers}, every member is wrapped in {@link #LOGICAL_MEMBER_TEMPLATE};
+     * inside {@code odrl:xone} wrapping is switched off for the whole subtree.
+     */
+    private Constraint toLogicalConstraintString(String type, NamespacedValue namespacedOperand, List<?> constraints,
+                                                 boolean wrapMembers) throws MappingException {
+        boolean wrapOwnMembers = wrapMembers && !ODRL_XONE.equals(namespacedOperand);
         StringJoiner constraintListStringJoiner = new StringJoiner(",");
         List<Map<String, Object>> constraintMaps = constraints
                 .stream()
@@ -354,9 +371,11 @@ public class OdrlMapper {
             if (type.equalsIgnoreCase(TYPE_LOGICAL_CONSTRAINT)) {
                 concreteType = constraintMapper.getTypeFromConstraint(constraintMap);
             }
-            var constraint = getConstraint(concreteType, constraintMap);
+            var constraint = getConstraint(concreteType, constraintMap, wrapOwnMembers);
             packagesToImport.addAll(constraint.packagesToImport());
-            constraintListStringJoiner.add(constraint.constraint());
+            constraintListStringJoiner.add(wrapOwnMembers
+                    ? String.format(LOGICAL_MEMBER_TEMPLATE, constraint.constraint())
+                    : constraint.constraint());
         }
         String constraintsParameter = String.format("[%s]", constraintListStringJoiner);
         RegoMethod regoOperand = getFromConfig(OdrlAttribute.OPERAND, namespacedOperand);
@@ -382,9 +401,9 @@ public class OdrlMapper {
                 .toList();
     }
 
-    private Constraint getConstraint(String type, Map<String, Object> constraint) throws MappingException {
+    private Constraint getConstraint(String type, Map<String, Object> constraint, boolean wrapMembers) throws MappingException {
         if (type.equals(TYPE_LOGICAL_CONSTRAINT)) {
-            return getLogicalConstraint(type, constraint);
+            return getLogicalConstraint(type, constraint, wrapMembers);
         }
 
         String leftOperandKey = leftOperandMapper.getLeftOperandKey(constraint);
