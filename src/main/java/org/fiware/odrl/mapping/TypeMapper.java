@@ -16,7 +16,6 @@ import java.util.stream.Collectors;
 public abstract class TypeMapper {
 
 	public static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd");
-	public static final String STRING_ESCAPE_TEMPLATE = "\"%s\"";
 	protected final ObjectMapper objectMapper;
 	protected final Map<String, RegoMethod> mappings;
 

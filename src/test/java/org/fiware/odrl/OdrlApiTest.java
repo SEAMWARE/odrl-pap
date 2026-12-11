@@ -256,6 +256,27 @@ public class OdrlApiTest extends OdrlTest {
         assertTrue(response.readEntity(Boolean.class), "The request should have succeeded.");
     }
 
+    /**
+     * Evaluates the generated rego in OPA for a token without the {@code realm_access} claim: inside {@code odrl:or}
+     * the missing claim is a false member and the matching issuer permits, inside {@code odrl:xone} it denies.
+     */
+    @ParameterizedTest
+    @MethodSource("jwtValueMissingClaimDecisions")
+    public void testJwtValueWithMissingClaimInLogicalConstraint(String policyPath, boolean expectedDecision) throws IOException {
+        Request request = new Request();
+        request.setHttp(getRequest(JWT_TRUSTED_ISSUER, JWT_TARGET_PATH, "GET"));
+        KongOpaInput kongOpaInput = new KongOpaInput();
+        kongOpaInput.setRequest(request);
+
+        createAndAssertPolicies(List.of(policyPath));
+        Map<String, Object> opaInputRequest = objectMapper.convertValue(kongOpaInput, new TypeReference<Map<String, Object>>() {
+        });
+
+        Response response = queryApi.postSimpleQuery(opaInputRequest, true);
+        assertEquals(200, response.getStatus(), "The query should have been successfully evaluated.");
+        assertEquals(expectedDecision, response.readEntity(Boolean.class), "The policy decision is not the expected one.");
+    }
+
     public String assertValidPolicy(Response policyResponse) {
         return assertValidPolicy("policy", policyResponse);
     }

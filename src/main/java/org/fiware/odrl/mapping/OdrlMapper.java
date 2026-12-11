@@ -6,6 +6,7 @@ import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.inject.Instance;
 import lombok.extern.slf4j.Slf4j;
 import org.fiware.odrl.rego.RegoMethod;
+import org.fiware.odrl.rego.RegoString;
 import org.fiware.odrl.verification.TypeVerifier;
 import org.fiware.odrl.verification.VerificationException;
 
@@ -39,8 +40,6 @@ import static org.fiware.odrl.mapping.OdrlConstants.VALUE_KEY;
 @RequestScoped
 public class OdrlMapper {
 
-    public static final String STRING_ESCAPE_TEMPLATE = "\"%s\"";
-
     /**
      * Failure message for a mapping that requires a parameter the policy does not provide. The parameter has to be
      * provided as the value of the namespaced key itself, e.g. {@code "http:bodyValue": "$.my.property"}.
@@ -53,7 +52,25 @@ public class OdrlMapper {
      */
     private static final String NO_MAPPING_TEMPLATE = "No mapping for the %s `%s` configured.";
 
+    /**
+     * Failure message for a parameter that does not match the pattern the mapping declares, e.g. a
+     * {@code http:jwtValue} that is not a dot-notation json-path.
+     */
+    private static final String INVALID_PARAMETER_TEMPLATE =
+            "The value `%3$s` is not a valid parameter for the %1$s `%2$s`, it has to match `%4$s`.";
+
+    /**
+     * Wraps a member of a logical constraint, so that an undefined member (e.g. a missing jwt claim) counts as
+     * {@code false} instead of making the whole member list, and thus the logical constraint, undefined.
+     */
+    static final String LOGICAL_MEMBER_TEMPLATE = "true in [member_result | member_result := %s]";
+
     private static final NamespacedValue ODRL_AND_SEQUENCE = new NamespacedValue("odrl", "andSequence");
+    /**
+     * Members of {@code odrl:xone} are never wrapped (recursively), so a missing value keeps it undefined, i.e. denied.
+     * Wrapping would let a caller turn a deny into a permit by leaving out a token or body value.
+     */
+    private static final NamespacedValue ODRL_XONE = new NamespacedValue("odrl", "xone");
     private final ObjectMapper objectMapper;
     private final MappingConfiguration mappingConfiguration;
     private final List<TypeVerifier> typeVerifiers;
@@ -227,7 +244,7 @@ public class OdrlMapper {
             if (isConstraint) {
                 String constraintType = constraintMapper.getType(entry.getKey(), entry.getValue());
                 if (entry.getValue() instanceof List<?> constraints) {
-                    var constraint = toLogicalConstraintString(constraintType, ODRL_AND_SEQUENCE, constraints);
+                    var constraint = toLogicalConstraintString(constraintType, ODRL_AND_SEQUENCE, constraints, true);
                     mappingResult.addRule(constraint.constraint());
                     constraint.packagesToImport().forEach(mappingResult::addImport);
                 } else {
@@ -294,7 +311,7 @@ public class OdrlMapper {
         }
         if (theRefinementCollection.get(REFINEMENT_KEY) instanceof List<?> constraintsList) {
             // list of constraints -> and_sequence
-            var constraint = toLogicalConstraintString(OdrlConstants.TYPE_LOGICAL_CONSTRAINT, ODRL_AND_SEQUENCE, constraintsList);
+            var constraint = toLogicalConstraintString(OdrlConstants.TYPE_LOGICAL_CONSTRAINT, ODRL_AND_SEQUENCE, constraintsList, true);
             mappingResult.addRule(constraint.constraint());
             constraint.packagesToImport().forEach(mappingResult::addImport);
             return;
@@ -309,11 +326,11 @@ public class OdrlMapper {
         verifyObject(refinementObject);
 
         if (type.equals(TYPE_LOGICAL_CONSTRAINT)) {
-            var constraint = getLogicalConstraint(TYPE_LOGICAL_CONSTRAINT, refinementObject);
+            var constraint = getLogicalConstraint(TYPE_LOGICAL_CONSTRAINT, refinementObject, true);
             mappingResult.addRule(constraint.constraint());
             constraint.packagesToImport().forEach(mappingResult::addImport);
         } else if (constraintMapper.isConstraint(type)) {
-            var constraint = getConstraint(type, refinementObject);
+            var constraint = getConstraint(type, refinementObject, true);
             mappingResult.addRule(constraint.constraint());
             constraint.packagesToImport().forEach(mappingResult::addImport);
         } else {
@@ -321,7 +338,7 @@ public class OdrlMapper {
         }
     }
 
-    private Constraint getLogicalConstraint(String type, Map<String, Object> logicalConstraint) throws MappingException {
+    private Constraint getLogicalConstraint(String type, Map<String, Object> logicalConstraint, boolean wrapMembers) throws MappingException {
 
         verifyObject(logicalConstraint);
 
@@ -332,17 +349,23 @@ public class OdrlMapper {
         NamespacedValue namespacedOperand = getNamespaced(operand);
         Object operandObject = logicalConstraint.get(operand);
         if (operandObject instanceof List<?> constraintList) {
-            return toLogicalConstraintString(type, namespacedOperand, constraintList);
+            return toLogicalConstraintString(type, namespacedOperand, constraintList, wrapMembers);
         } else {
             Map<String, Object> operandMap = convertToMap(logicalConstraint.get(operand));
             if (operandMap.containsKey(OdrlConstants.LIST_KEY) && operandMap.get(OdrlConstants.LIST_KEY) instanceof List<?> constraintList) {
-                return toLogicalConstraintString(type, namespacedOperand, constraintList);
+                return toLogicalConstraintString(type, namespacedOperand, constraintList, wrapMembers);
             }
             throw new MappingException("Only @list is supported as a key in an operand.");
         }
     }
 
-    private Constraint toLogicalConstraintString(String type, NamespacedValue namespacedOperand, List<?> constraints) throws MappingException {
+    /**
+     * Renders a logical constraint. With {@code wrapMembers}, every member is wrapped in {@link #LOGICAL_MEMBER_TEMPLATE};
+     * inside {@code odrl:xone} wrapping is switched off for the whole subtree.
+     */
+    private Constraint toLogicalConstraintString(String type, NamespacedValue namespacedOperand, List<?> constraints,
+                                                 boolean wrapMembers) throws MappingException {
+        boolean wrapOwnMembers = wrapMembers && !ODRL_XONE.equals(namespacedOperand);
         StringJoiner constraintListStringJoiner = new StringJoiner(",");
         List<Map<String, Object>> constraintMaps = constraints
                 .stream()
@@ -354,9 +377,11 @@ public class OdrlMapper {
             if (type.equalsIgnoreCase(TYPE_LOGICAL_CONSTRAINT)) {
                 concreteType = constraintMapper.getTypeFromConstraint(constraintMap);
             }
-            var constraint = getConstraint(concreteType, constraintMap);
+            var constraint = getConstraint(concreteType, constraintMap, wrapOwnMembers);
             packagesToImport.addAll(constraint.packagesToImport());
-            constraintListStringJoiner.add(constraint.constraint());
+            constraintListStringJoiner.add(wrapOwnMembers
+                    ? String.format(LOGICAL_MEMBER_TEMPLATE, constraint.constraint())
+                    : constraint.constraint());
         }
         String constraintsParameter = String.format("[%s]", constraintListStringJoiner);
         RegoMethod regoOperand = getFromConfig(OdrlAttribute.OPERAND, namespacedOperand);
@@ -382,9 +407,9 @@ public class OdrlMapper {
                 .toList();
     }
 
-    private Constraint getConstraint(String type, Map<String, Object> constraint) throws MappingException {
+    private Constraint getConstraint(String type, Map<String, Object> constraint, boolean wrapMembers) throws MappingException {
         if (type.equals(TYPE_LOGICAL_CONSTRAINT)) {
-            return getLogicalConstraint(type, constraint);
+            return getLogicalConstraint(type, constraint, wrapMembers);
         }
 
         String leftOperandKey = leftOperandMapper.getLeftOperandKey(constraint);
@@ -399,8 +424,8 @@ public class OdrlMapper {
             mappingResult.addImport(leftOperandMethod.regoPackage());
             if (leftOperandValue.isPresent()) {
                 Object theValue = leftOperandValue.get();
-                if (theValue instanceof String) {
-                    leftOperand = String.format(leftOperandMethod.regoMethod(), String.format(STRING_ESCAPE_TEMPLATE, theValue));
+                if (theValue instanceof String stringValue) {
+                    leftOperand = formatWithParameter(OdrlAttribute.LEFT_OPERAND, leftOperandType, leftOperandMethod, stringValue);
                 } else {
                     leftOperand = String.format(leftOperandMethod.regoMethod(), theValue);
                 }
@@ -425,7 +450,7 @@ public class OdrlMapper {
         if (rightOperandValue.isPresent() && rightOperandValue.get() instanceof List<?> valueList) {
             mappedConstraint = String.format(operatorMethod.regoMethod(), leftOperand, valueList.stream().map(operand -> {
                 if (operand instanceof String stringOperand) {
-                    return String.format(STRING_ESCAPE_TEMPLATE, stringOperand);
+                    return RegoString.quote(stringOperand);
                 } else {
                     return operand;
                 }
@@ -438,7 +463,7 @@ public class OdrlMapper {
                 rightOperand = getUnparameterizedRegoMethod(OdrlAttribute.RIGHT_OPERAND, rightOperandType, ro);
                 mappingResult.addImport(ro.regoPackage());
             } else if (rightOperandValue.get() instanceof String) {
-                rightOperand = String.format(STRING_ESCAPE_TEMPLATE, rightOperandValue.get());
+                rightOperand = RegoString.quote(rightOperandValue.get());
             } else {
                 rightOperand = rightOperandValue.get();
             }
@@ -527,7 +552,7 @@ public class OdrlMapper {
             }
             RegoMethod regoMethod = getFromConfig(OdrlAttribute.ASSIGNEE, namespacedAssignee);
             mappingResult.addImport(regoMethod.regoPackage());
-            mappingResult.addRule(String.format(regoMethod.regoMethod(), String.format(STRING_ESCAPE_TEMPLATE, assigneeId)));
+            mappingResult.addRule(formatWithParameter(OdrlAttribute.ASSIGNEE, namespacedAssignee.toKey(), regoMethod, assigneeId));
         }
 
         return result;
@@ -537,7 +562,7 @@ public class OdrlMapper {
         RegoMethod regoMethod = getFromConfig(OdrlAttribute.TARGET, target);
         mappingResult.addImport(regoMethod.regoPackage());
         // either the issuer or the concrete subject are ok
-        mappingResult.addRule(String.format(regoMethod.regoMethod(), String.format(STRING_ESCAPE_TEMPLATE, targetId)));
+        mappingResult.addRule(formatWithParameter(OdrlAttribute.TARGET, target.toKey(), regoMethod, targetId));
     }
 
     private void mapAssigneeParty(String assigneeKey, Map<String, Object> theParty) throws MappingException {
@@ -579,6 +604,28 @@ public class OdrlMapper {
     }
 
     /**
+     * Resolves the format parameter of a rego-method with a value taken from the policy.
+     *
+     * <p>The value is checked against the pattern the mapping declares, if any, and rendered as an escaped rego
+     * string literal. Without the escaping a value could close the literal and have its remainder compiled as rego,
+     * so every policy-provided string has to go through here.</p>
+     *
+     * @param odrlAttribute the attribute the mapping belongs to, used for the failure message
+     * @param type          the namespaced type that was looked up, e.g. {@code http:jwtValue}
+     * @param regoMethod    the mapping to resolve
+     * @param parameter     the value the policy provides for the parameter
+     * @return the resolved rego-method
+     * @throws MappingException if the parameter does not match the pattern declared by the mapping
+     */
+    private String formatWithParameter(OdrlAttribute odrlAttribute, String type, RegoMethod regoMethod, String parameter) throws MappingException {
+        if (!regoMethod.acceptsParameter(parameter)) {
+            throw new MappingException(String.format(INVALID_PARAMETER_TEMPLATE, odrlAttribute.getValue(), type,
+                    parameter, regoMethod.parameterPattern()));
+        }
+        return String.format(regoMethod.regoMethod(), RegoString.quote(parameter));
+    }
+
+    /**
      * Returns the rego-method of a mapping that is used without any parameter from the policy.
      *
      * <p>A rego-method configured with format parameters (e.g. {@code http_lo.body_value(helper.http_part.body, %s)})
@@ -615,6 +662,13 @@ public class OdrlMapper {
     }
 
     private record NamespacedValue(String namespace, String value) {
+
+        /**
+         * The namespaced key as it is written in the policy and the mapping configuration, e.g. {@code http:jwtValue}.
+         */
+        private String toKey() {
+            return String.format("%s:%s", namespace, value);
+        }
     }
 
     private record Constraint(String constraint, List<String> packagesToImport) {

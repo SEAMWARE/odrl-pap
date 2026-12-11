@@ -287,6 +287,76 @@ curl -X POST http://localhost:8181/ -H 'Content-Type: application/json' -d '{
 }'
 ```
 
+### Reading claims from the JWT (http:jwtValue)
+
+The leftOperand `http:jwtValue` reads a claim from the JWT of the request. Like `ovc:leftOperand`, it takes the
+JSON-path of the claim as its value. The following policy (also available
+as [example](src/test/resources/examples/http/jwt-value.json)) allows `odrl:read` on the product offering only if the
+claim `realm_access.roles` of the bearer token contains `admin`:
+
+```shell
+curl -X PUT http://localhost:8081/policy/jwt-admin  -H 'Content-Type: application/json' -d '{
+    "@context": {
+        "odrl": "http://www.w3.org/ns/odrl/2/"
+    },
+    "@id": "https://mp-operation.org/policy/common/jwt-admin",
+    "odrl:uid": "https://mp-operation.org/policy/common/jwt-admin",
+    "@type": "odrl:Policy",
+    "odrl:permission": {
+        "odrl:assigner": {
+            "@id": "https://www.mp-operation.org/"
+        },
+        "odrl:target": "urn:ngsi-ld:product-offering:62d4f929-d29d-4070-ae1f-9fe7dd1de5f6",
+        "odrl:assignee": {
+            "@id": "vc:any"
+        },
+        "odrl:action": {
+            "@id": "odrl:read"
+        },
+        "odrl:constraint": {
+            "@type": "odrl:Constraint",
+            "http:jwtValue": "$.realm_access.roles",
+            "odrl:operator": {
+                "@id": "odrl:hasPart"
+            },
+            "odrl:rightOperand": "admin"
+        }
+    }
+}'
+```
+
+`odrl:hasPart` checks that the rightOperand is contained in the leftOperand, here that `admin` is one of the roles.
+A request with a token whose payload contains `"realm_access":{"roles":["admin","reader"]}` is allowed:
+
+```shell
+curl -X POST http://localhost:8181/ -H 'Content-Type: application/json' -d '{
+"request": {
+    "method": "GET",
+    "path": "urn:ngsi-ld:product-offering:62d4f929-d29d-4070-ae1f-9fe7dd1de5f6",
+    "headers": {
+        "authorization" : "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2tleWNsb2FrLmV4YW1wbGUub3JnL3JlYWxtcy90ZXN0Iiwic3ViIjoiYWxpY2UiLCJyZWFsbV9hY2Nlc3MiOnsicm9sZXMiOlsiYWRtaW4iLCJyZWFkZXIiXX19.Rb4YQI2AGfq9OsB0ypVAVMj7CjlgQt_nBpwtEEFQCC4"
+    }
+  }
+}'
+```
+
+With the roles `["reader"]` (token `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2tleWNsb2FrLmV4YW1wbGUub3JnL3JlYWxtcy90ZXN0Iiwic3ViIjoiYWxpY2UiLCJyZWFsbV9hY2Nlc3MiOnsicm9sZXMiOlsicmVhZGVyIl19fQ.Fy5aHC4PXLiIZX3JkVIbW5s2YyK6ISfycYDw-hUofjs`)
+the request is denied.
+
+Things to keep in mind:
+- The JWT is the bearer token of the `Authorization` header. The PAP only decodes it. It does **not** verify the
+  signature and does **not** check `exp` or `nbf`. The API gateway has to verify exactly this `Authorization` token
+  on every route that such a policy covers. On a route without that verification, anyone can create a token with
+  any claims, e.g. `"realm_access":{"roles":["admin"]}`.
+- Paths use the dot notation of `http:bodyValue` and `ovc:leftOperand` (`$.a.b.c`). Array indices are not supported.
+  A value that is not such a path, e.g. `$`, `$.a.` or `$.roles[0]`, is rejected with a `400` naming the operand.
+- If the request has no token or the claim does not exist, the constraint using it is `false`, whatever the operator.
+  `odrl:neq` or `odrl:isNoneOf` do not allow access in that case. Inside `odrl:and`, `odrl:andSequence` or `odrl:or`,
+  only that member is `false` and the other members are evaluated as usual. Inside `odrl:xone`, a missing value makes
+  the whole `odrl:xone` `false`. This applies to every operand whose value can be missing, for example
+  `http:bodyValue` and `ovc:leftOperand`.
+  See [Missing values in logical constraints](doc/REGO.md#missing-values-in-logical-constraints).
+
 ### JSON-LD
 
 The policies are provided in Json-LD. In order to be properly translated, they need to be compacted, containing namespace prefixes. E.g.:

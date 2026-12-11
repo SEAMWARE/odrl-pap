@@ -1,0 +1,28 @@
+{
+  "@context": {
+    "odrl": "http://www.w3.org/ns/odrl/2/"
+  },
+  "@id": "https://mp-operation.org/policy/common/jwt-admin",
+  "odrl:uid": "https://mp-operation.org/policy/common/jwt-admin",
+  "@type": "odrl:Policy",
+  "odrl:permission": {
+    "odrl:assigner": {
+      "@id": "https://www.mp-operation.org/"
+    },
+    "odrl:target": "urn:ngsi-ld:product-offering:62d4f929-d29d-4070-ae1f-9fe7dd1de5f6",
+    "odrl:assignee": {
+      "@id": "vc:any"
+    },
+    "odrl:action": {
+      "@id": "odrl:read"
+    },
+    "odrl:constraint": {
+      "@type": "odrl:Constraint",
+      "http:jwtValue": "$.realm_access.roles",
+      "odrl:operator": {
+        "@id": "odrl:hasPart"
+      },
+      "odrl:rightOperand": "admin"
+    }
+  }
+}
