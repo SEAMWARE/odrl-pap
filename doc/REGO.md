@@ -20,6 +20,20 @@ Referencing it via `"odrl:leftOperand": {"@id": "http:bodyValue"}` provides no p
 rejected with a `400`, since the generated rego would be incomplete. The `/mappings` endpoint reports
 the number of required parameters per mapping as `parameterCount`.
 
+### Accepted parameters
+
+A mapping can narrow the parameters it accepts with `parameterPattern` in `mapping.json`. The path-based
+operands - `http:bodyValue`, `http:jwtValue`, `ovc:leftOperand`, `json:payloadValue` and `json:subjectValue` -
+declare `^\$(\.[^.\[\]"\\\s]+)+$`, so a parameter has to be a dot-notation path with at least one
+segment, e.g. `$.realm_access.roles` or `$.credentialSubject.gx:legalAddress`. A parameter that does not
+match is rejected with a `400` naming the operand. This covers the paths that could never match anyway
+(`$`, `$.a.`, `$..a`, bracket notation such as `$.roles[0]`) and the characters that would otherwise end
+the rego string literal the parameter is rendered into.
+
+Every value a policy contributes to the generated rego - a parameter, a right operand, a target- or an
+assignee-id - is rendered as an escaped rego string literal, so a quote or a backslash in it cannot close
+the literal and have the rest of the value compiled as rego.
+
 ## Missing values in logical constraints
 
 If a member of `odrl:and`, `odrl:andSequence` or `odrl:or` cannot be evaluated, for example because a body

@@ -224,12 +224,14 @@
       "bodyValue": {
         "description": "Returns the value from the requested element in the http-body. Requires the body to be in json-format",
         "regoPackage": "http.leftOperand as http_lo",
-        "regoMethod": "http_lo.body_value(helper.http_part.body, %s)"
+        "regoMethod": "http_lo.body_value(helper.http_part.body, %s)",
+        "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       },
       "jwtValue": {
         "description": "Returns the value of the claim at the given json-path (e.g. $.realm_access.roles) from the bearer jwt of the http-request. The jwt is only decoded: neither its signature nor exp/nbf are checked, so the gateway has to verify it.",
         "regoPackage": "http.leftOperand as http_lo",
-        "regoMethod": "http_lo.jwt_value(helper.decoded_token_payload, %s)"
+        "regoMethod": "http_lo.jwt_value(helper.decoded_token_payload, %s)",
+        "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       }
     },
     "vc": {
@@ -331,19 +333,22 @@
       "leftOperand": {
         "description": "Retrieves the claim from the incoming Verifiable Credential by its Json-Path.",
         "regoPackage": "gaiax.leftOperand as gaia_x_lo",
-        "regoMethod": "gaia_x_lo.getClaim(helper.verifiable_credential,%s)"
+        "regoMethod": "gaia_x_lo.getClaim(helper.verifiable_credential,%s)",
+        "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       }
     },
     "json": {
       "payloadValue": {
         "description": "Extracts a value from the JSON payload at a given dot-notation path (e.g., $.my.field).",
         "regoPackage": "json.leftOperand as json_lo",
-        "regoMethod": "json_lo.payload_value(generic.payload, %s)"
+        "regoMethod": "json_lo.payload_value(generic.payload, %s)",
+        "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       },
       "subjectValue": {
         "description": "Extracts a value from the subject/identity object at a given dot-notation path.",
         "regoPackage": "json.leftOperand as json_lo",
-        "regoMethod": "json_lo.subject_value(generic.subject, %s)"
+        "regoMethod": "json_lo.subject_value(generic.subject, %s)",
+        "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       },
       "payloadType": {
         "description": "Returns the type field from the JSON payload.",

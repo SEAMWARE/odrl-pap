@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import lombok.extern.slf4j.Slf4j;
 import org.fiware.odrl.rego.RegoMethod;
+import org.fiware.odrl.rego.RegoString;
 
 import java.text.ParseException;
 import java.util.Date;
@@ -82,7 +83,7 @@ public class ConstraintMapper extends TypeMapper {
 			if (valueString.equals(type)) {
 				return Optional.empty();
 			} else {
-				return Optional.ofNullable(String.format(STRING_ESCAPE_TEMPLATE, valueString));
+				return Optional.ofNullable(RegoString.quote(valueString));
 			}
 		}
 
@@ -103,7 +104,7 @@ public class ConstraintMapper extends TypeMapper {
 							log.warn("The date {} is not valid", valueString, e);
 						}
 					}
-					return String.format(STRING_ESCAPE_TEMPLATE, valueString);
+					return RegoString.quote(valueString);
 				}
 				return v;
 			});

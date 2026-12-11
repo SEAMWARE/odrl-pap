@@ -6,6 +6,7 @@ import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.inject.Instance;
 import lombok.extern.slf4j.Slf4j;
 import org.fiware.odrl.rego.RegoMethod;
+import org.fiware.odrl.rego.RegoString;
 import org.fiware.odrl.verification.TypeVerifier;
 import org.fiware.odrl.verification.VerificationException;
 
@@ -39,8 +40,6 @@ import static org.fiware.odrl.mapping.OdrlConstants.VALUE_KEY;
 @RequestScoped
 public class OdrlMapper {
 
-    public static final String STRING_ESCAPE_TEMPLATE = "\"%s\"";
-
     /**
      * Failure message for a mapping that requires a parameter the policy does not provide. The parameter has to be
      * provided as the value of the namespaced key itself, e.g. {@code "http:bodyValue": "$.my.property"}.
@@ -52,6 +51,13 @@ public class OdrlMapper {
      * Failure message for a type that is not configured in the mapping configuration.
      */
     private static final String NO_MAPPING_TEMPLATE = "No mapping for the %s `%s` configured.";
+
+    /**
+     * Failure message for a parameter that does not match the pattern the mapping declares, e.g. a
+     * {@code http:jwtValue} that is not a dot-notation json-path.
+     */
+    private static final String INVALID_PARAMETER_TEMPLATE =
+            "The value `%3$s` is not a valid parameter for the %1$s `%2$s`, it has to match `%4$s`.";
 
     /**
      * Wraps a member of a logical constraint, so that an undefined member (e.g. a missing jwt claim) counts as
@@ -418,8 +424,8 @@ public class OdrlMapper {
             mappingResult.addImport(leftOperandMethod.regoPackage());
             if (leftOperandValue.isPresent()) {
                 Object theValue = leftOperandValue.get();
-                if (theValue instanceof String) {
-                    leftOperand = String.format(leftOperandMethod.regoMethod(), String.format(STRING_ESCAPE_TEMPLATE, theValue));
+                if (theValue instanceof String stringValue) {
+                    leftOperand = formatWithParameter(OdrlAttribute.LEFT_OPERAND, leftOperandType, leftOperandMethod, stringValue);
                 } else {
                     leftOperand = String.format(leftOperandMethod.regoMethod(), theValue);
                 }
@@ -444,7 +450,7 @@ public class OdrlMapper {
         if (rightOperandValue.isPresent() && rightOperandValue.get() instanceof List<?> valueList) {
             mappedConstraint = String.format(operatorMethod.regoMethod(), leftOperand, valueList.stream().map(operand -> {
                 if (operand instanceof String stringOperand) {
-                    return String.format(STRING_ESCAPE_TEMPLATE, stringOperand);
+                    return RegoString.quote(stringOperand);
                 } else {
                     return operand;
                 }
@@ -457,7 +463,7 @@ public class OdrlMapper {
                 rightOperand = getUnparameterizedRegoMethod(OdrlAttribute.RIGHT_OPERAND, rightOperandType, ro);
                 mappingResult.addImport(ro.regoPackage());
             } else if (rightOperandValue.get() instanceof String) {
-                rightOperand = String.format(STRING_ESCAPE_TEMPLATE, rightOperandValue.get());
+                rightOperand = RegoString.quote(rightOperandValue.get());
             } else {
                 rightOperand = rightOperandValue.get();
             }
@@ -546,7 +552,7 @@ public class OdrlMapper {
             }
             RegoMethod regoMethod = getFromConfig(OdrlAttribute.ASSIGNEE, namespacedAssignee);
             mappingResult.addImport(regoMethod.regoPackage());
-            mappingResult.addRule(String.format(regoMethod.regoMethod(), String.format(STRING_ESCAPE_TEMPLATE, assigneeId)));
+            mappingResult.addRule(formatWithParameter(OdrlAttribute.ASSIGNEE, namespacedAssignee.toKey(), regoMethod, assigneeId));
         }
 
         return result;
@@ -556,7 +562,7 @@ public class OdrlMapper {
         RegoMethod regoMethod = getFromConfig(OdrlAttribute.TARGET, target);
         mappingResult.addImport(regoMethod.regoPackage());
         // either the issuer or the concrete subject are ok
-        mappingResult.addRule(String.format(regoMethod.regoMethod(), String.format(STRING_ESCAPE_TEMPLATE, targetId)));
+        mappingResult.addRule(formatWithParameter(OdrlAttribute.TARGET, target.toKey(), regoMethod, targetId));
     }
 
     private void mapAssigneeParty(String assigneeKey, Map<String, Object> theParty) throws MappingException {
@@ -598,6 +604,28 @@ public class OdrlMapper {
     }
 
     /**
+     * Resolves the format parameter of a rego-method with a value taken from the policy.
+     *
+     * <p>The value is checked against the pattern the mapping declares, if any, and rendered as an escaped rego
+     * string literal. Without the escaping a value could close the literal and have its remainder compiled as rego,
+     * so every policy-provided string has to go through here.</p>
+     *
+     * @param odrlAttribute the attribute the mapping belongs to, used for the failure message
+     * @param type          the namespaced type that was looked up, e.g. {@code http:jwtValue}
+     * @param regoMethod    the mapping to resolve
+     * @param parameter     the value the policy provides for the parameter
+     * @return the resolved rego-method
+     * @throws MappingException if the parameter does not match the pattern declared by the mapping
+     */
+    private String formatWithParameter(OdrlAttribute odrlAttribute, String type, RegoMethod regoMethod, String parameter) throws MappingException {
+        if (!regoMethod.acceptsParameter(parameter)) {
+            throw new MappingException(String.format(INVALID_PARAMETER_TEMPLATE, odrlAttribute.getValue(), type,
+                    parameter, regoMethod.parameterPattern()));
+        }
+        return String.format(regoMethod.regoMethod(), RegoString.quote(parameter));
+    }
+
+    /**
      * Returns the rego-method of a mapping that is used without any parameter from the policy.
      *
      * <p>A rego-method configured with format parameters (e.g. {@code http_lo.body_value(helper.http_part.body, %s)})
@@ -634,6 +662,13 @@ public class OdrlMapper {
     }
 
     private record NamespacedValue(String namespace, String value) {
+
+        /**
+         * The namespaced key as it is written in the policy and the mapping configuration, e.g. {@code http:jwtValue}.
+         */
+        private String toKey() {
+            return String.format("%s:%s", namespace, value);
+        }
     }
 
     private record Constraint(String constraint, List<String> packagesToImport) {

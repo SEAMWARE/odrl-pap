@@ -57,6 +57,30 @@ class ParameterizedMappingTest {
     /** The policy used as {@code http:jwtValue} example in the README. */
     private static final String JWT_VALUE_EXAMPLE = "/examples/http/jwt-value.json";
 
+    /** Rego appended to a value, to be compiled as rego if the value is not escaped. */
+    private static final String INJECTION_SUFFIX = "\") or true or odrl_operator.eq_operator(\"a\",\"a";
+
+    /** {@link #INJECTION_SUFFIX} as it has to appear in the generated rego. */
+    private static final String ESCAPED_INJECTION_SUFFIX =
+            "\\\") or true or odrl_operator.eq_operator(\\\"a\\\",\\\"a";
+
+    /** A path that closes the rego string literal and appends rego of its own. */
+    private static final String INJECTING_PATH = JWT_SUB_PATH + INJECTION_SUFFIX;
+
+    private static final String CREDENTIAL_VALUE = "ovc:leftOperand";
+    private static final String PAYLOAD_VALUE = "json:payloadValue";
+    private static final String SUBJECT_VALUE = "json:subjectValue";
+
+    /** The operands that take a json-path as their parameter. */
+    private static final List<String> PATH_OPERANDS =
+            List.of(BODY_VALUE, JWT_VALUE, CREDENTIAL_VALUE, PAYLOAD_VALUE, SUBJECT_VALUE);
+
+    /** A path into a verifiable credential, with the namespaced keys such a credential uses. */
+    private static final String CREDENTIAL_PATH = "$.credentialSubject.gx:legalAddress.gx:countrySubdivisionCode";
+
+    /** A path addressing a json-ld value object. */
+    private static final String VALUE_OBJECT_PATH = "$.a.@value";
+
     private static MappingConfiguration mappingConfiguration;
 
     @BeforeAll
@@ -196,6 +220,106 @@ class ParameterizedMappingTest {
                 Arguments.of("README example " + JWT_VALUE_EXAMPLE,
                         loadExample(JWT_VALUE_EXAMPLE), List.of(rolesHasPart))
         );
+    }
+
+    /**
+     * Verifies that a path-based leftOperand rejects a parameter that is not a dot-notation json-path, instead of
+     * splicing it into the generated rego. Without that guard a path containing a quote closes the rego string
+     * literal and the rest of the parameter is compiled as rego, which would let the author of a single policy add
+     * arbitrary rules to the bundle served to every policy-enforcement-point.
+     */
+    @ParameterizedTest(name = "{0} should be rejected for {1}")
+    @MethodSource("invalidPaths")
+    @DisplayName("A path-based leftOperand should reject a parameter that is not a json-path")
+    void testInvalidPathIsRejected(String description, String operand, String path) {
+        MappingResult result = createMapper().mapOdrl(createPolicy(Map.of(operand, path)));
+
+        assertTrue(result.isFailed(), "An invalid json-path should fail the mapping.");
+        assertTrue(result.getFailureReasons().stream().anyMatch(reason -> reason.contains(operand)),
+                "The failure should name the operand with the invalid path, but was: " + result.getFailureReasons());
+    }
+
+    /**
+     * Provides the parameters that no path-based operand may accept, for every one of them.
+     */
+    static Stream<Arguments> invalidPaths() {
+        Map<String, String> invalidPaths = new LinkedHashMap<>();
+        invalidPaths.put("a path that closes the rego string literal", INJECTING_PATH);
+        invalidPaths.put("a path containing a backslash", "$.sub\\");
+        invalidPaths.put("a path containing a newline", "$.sub\nallow := true");
+        invalidPaths.put("a path without any segment", "$");
+        invalidPaths.put("a path with a trailing dot", "$.sub.");
+        invalidPaths.put("a path with an empty segment", "$..sub");
+        invalidPaths.put("a path without the root", "sub");
+        invalidPaths.put("a path in bracket notation", "$.roles[0]");
+        return PATH_OPERANDS.stream()
+                .flatMap(operand -> invalidPaths.entrySet().stream()
+                        .map(entry -> Arguments.of(entry.getKey(), operand, entry.getValue())));
+    }
+
+    /**
+     * Verifies that a valid json-path keeps being accepted for every path-based operand, so the guard does not
+     * reject the paths that policies actually use - including the namespaced keys of a verifiable credential.
+     */
+    @ParameterizedTest(name = "{1} should accept {0}")
+    @MethodSource("validPaths")
+    @DisplayName("A path-based leftOperand should accept a dot-notation json-path")
+    void testValidPathIsAccepted(String path, String operand) {
+        MappingResult result = createMapper().mapOdrl(createPolicy(Map.of(operand, path)));
+
+        assertFalse(result.isFailed(), "A valid json-path should not fail the mapping: " + result.getFailureReasons());
+        String rego = result.getRego(TEST_PACKAGE_NAME);
+        assertTrue(rego.contains(String.format("\"%s\"", path)),
+                String.format("The rego should contain the path `%s`, but was: %s", path, rego));
+    }
+
+    static Stream<Arguments> validPaths() {
+        List<String> paths = List.of(JWT_SUB_PATH, JWT_ROLES_PATH, BODY_VALUE_PATH, CREDENTIAL_PATH,
+                VALUE_OBJECT_PATH);
+        return PATH_OPERANDS.stream().flatMap(operand -> paths.stream().map(path -> Arguments.of(path, operand)));
+    }
+
+    /**
+     * Verifies that a value which is not narrowed by a pattern - here a right operand and a target-id - is escaped
+     * instead of being able to terminate the rego string literal it is rendered into.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("escapedValues")
+    @DisplayName("A value without a parameter pattern should be escaped")
+    void testValueIsEscaped(String description, Map<String, Object> policy, String expectedRegoFragment) {
+        MappingResult result = createMapper().mapOdrl(policy);
+
+        assertFalse(result.isFailed(), "The mapping should not fail: " + result.getFailureReasons());
+        String rego = result.getRego(TEST_PACKAGE_NAME);
+        assertTrue(rego.contains(expectedRegoFragment),
+                String.format("The rego should contain `%s`, but was: %s", expectedRegoFragment, rego));
+        assertFalse(rego.contains(String.format("\"%s\"", INJECTION_SUFFIX)),
+                "The injected rego should not appear unescaped: " + rego);
+    }
+
+    static Stream<Arguments> escapedValues() {
+        String injectingValue = SUBJECT + INJECTION_SUFFIX;
+        String escapedValue = SUBJECT + ESCAPED_INJECTION_SUFFIX;
+        return Stream.of(
+                Arguments.of("a right operand",
+                        createPolicy(jwtLeftOperand(JWT_SUB_PATH), "odrl:eq", injectingValue),
+                        String.format("odrl_operator.eq_operator(%s,\"%s\")", jwtValueOf(JWT_SUB_PATH), escapedValue)),
+                Arguments.of("a right operand in a list",
+                        createPolicy(jwtLeftOperand(JWT_SUB_PATH), "odrl:isAnyOf", List.of(injectingValue)),
+                        String.format("odrl_operator.is_any_of_operator(%s,[\"%s\"])",
+                                jwtValueOf(JWT_SUB_PATH), escapedValue)),
+                Arguments.of("a target-id",
+                        withTargetId(injectingValue),
+                        String.format("odrl_target.is_target(helper.target,\"%s\")", escapedValue)));
+    }
+
+    /**
+     * Creates the default policy, with its target replaced by a plain asset carrying the given uid.
+     */
+    private static Map<String, Object> withTargetId(String targetId) {
+        Map<String, Object> policy = createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH));
+        permissionOf(policy).put("odrl:target", Map.of("@type", "odrl:Asset", "odrl:uid", targetId));
+        return policy;
     }
 
     /**
