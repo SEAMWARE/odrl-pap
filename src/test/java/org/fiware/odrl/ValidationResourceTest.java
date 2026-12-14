@@ -83,6 +83,7 @@ public class ValidationResourceTest {
     private WebApplicationException opaAnswering(int status, String body) {
         Response response = mock(Response.class);
         when(response.getStatus()).thenReturn(status);
+        when(response.getStatusInfo()).thenReturn(Response.Status.fromStatusCode(status));
         when(response.readEntity(String.class)).thenReturn(body);
         return new WebApplicationException(response);
     }
@@ -100,9 +101,11 @@ public class ValidationResourceTest {
     @Test
     @DisplayName("a module that OPA does not accept (400) is a bad request, with OPA's reason")
     void moduleRefusedByOpaIsIllegalArgument() {
-        when(odrlMapper.mapOdrl(any())).thenReturn(mapped());
+        MappingResult mapping = mapped();
+        when(odrlMapper.mapOdrl(any())).thenReturn(mapping);
+        WebApplicationException refusal = opaAnswering(400, "rego_parse_error");
         when(opaPolicyApi.putPolicyModule(anyString(), anyString(), anyBoolean(), anyBoolean()))
-                .thenThrow(opaAnswering(400, "rego_parse_error"));
+                .thenThrow(refusal);
 
         IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> resource.validatePolicy(request()));
 
@@ -113,9 +116,11 @@ public class ValidationResourceTest {
     @Test
     @DisplayName("OPA failing on its own (500) stays a server error")
     void opaFailureStaysServerError() {
-        when(odrlMapper.mapOdrl(any())).thenReturn(mapped());
+        MappingResult mapping = mapped();
+        when(odrlMapper.mapOdrl(any())).thenReturn(mapping);
+        WebApplicationException refusal = opaAnswering(500, "boom");
         when(opaPolicyApi.putPolicyModule(anyString(), anyString(), anyBoolean(), anyBoolean()))
-                .thenThrow(opaAnswering(500, "boom"));
+                .thenThrow(refusal);
 
         RuntimeException thrown = assertThrows(RuntimeException.class, () -> resource.validatePolicy(request()));
 
