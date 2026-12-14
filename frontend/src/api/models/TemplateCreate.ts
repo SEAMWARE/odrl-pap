@@ -24,8 +24,9 @@ export type TemplateCreate = {
      */
     naturalLanguage?: string;
     /**
-     * List of placeholder definitions used in the ODRL skeleton and natural language text
+     * List of placeholder definitions used in the ODRL skeleton and natural language text. Optional: a template without placeholders is a fixed policy.
+     *
      */
-    placeholders: Array<TemplatePlaceholder>;
+    placeholders?: Array<TemplatePlaceholder>;
 };
 
