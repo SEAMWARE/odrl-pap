@@ -108,29 +108,40 @@ public class TemplateResourceTest {
     // -------------------------------------------------------------------------
 
     @Test
-    @DisplayName("Null placeholder list should fail validation")
+    @DisplayName("Null placeholder list is valid: the template defines none")
     void testValidateTemplate_nullPlaceholders() {
         TemplateCreate tc = new TemplateCreate();
         tc.setName("Test");
+        tc.setOdrl(Map.of("odrl:target", "value"));
         tc.setPlaceholders(null);
 
-        List<String> errors = TemplateResource.validateTemplate(tc);
-        assertFalse(errors.isEmpty(), "Null placeholders should fail validation");
-        assertTrue(errors.stream().anyMatch(e -> e.contains("At least one placeholder")),
-                "Error should mention missing placeholders");
+        assertTrue(TemplateResource.validateTemplate(tc).isEmpty(),
+                "A template without placeholders should be valid");
     }
 
     @Test
-    @DisplayName("Empty placeholder list should fail validation")
+    @DisplayName("Empty placeholder list is valid: the template defines none")
     void testValidateTemplate_emptyPlaceholders() {
         TemplateCreate tc = new TemplateCreate();
         tc.setName("Test");
+        tc.setOdrl(Map.of("odrl:target", "value"));
+        tc.setPlaceholders(Collections.emptyList());
+
+        assertTrue(TemplateResource.validateTemplate(tc).isEmpty(),
+                "A template without placeholders should be valid");
+    }
+
+    @Test
+    @DisplayName("A {{KEY}} token with no placeholders defined is still rejected")
+    void testValidateTemplate_tokenWithoutPlaceholders() {
+        TemplateCreate tc = new TemplateCreate();
+        tc.setName("Test");
+        tc.setOdrl(Map.of("odrl:target", "{{RESOURCE}}"));
         tc.setPlaceholders(Collections.emptyList());
 
         List<String> errors = TemplateResource.validateTemplate(tc);
-        assertFalse(errors.isEmpty(), "Empty placeholders should fail validation");
-        assertTrue(errors.stream().anyMatch(e -> e.contains("At least one placeholder")),
-                "Error should mention missing placeholders");
+        assertTrue(errors.stream().anyMatch(e -> e.contains("has no matching placeholder definition")),
+                "Stray token should be reported, got: " + errors);
     }
 
     @Test

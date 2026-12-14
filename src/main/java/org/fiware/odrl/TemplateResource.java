@@ -162,6 +162,7 @@ public class TemplateResource implements TemplateApi {
      * <p>Checks performed:</p>
      * <ol>
      *   <li>The ODRL field must be valid JSON (serializable by Jackson)</li>
+     *   <li>Placeholders are optional; a template may define none</li>
      *   <li>Placeholder keys must be unique — no duplicates allowed</li>
      *   <li>Every placeholder key must appear at least once as a {@code {{KEY}}}
      *       token in the ODRL JSON string or the natural language text</li>
@@ -182,15 +183,15 @@ public class TemplateResource implements TemplateApi {
             errors.add("An ODRL skeleton is required");
         }
 
-        // 2. Check that placeholders are provided
-        if (templateCreate.getPlaceholders() == null || templateCreate.getPlaceholders().isEmpty()) {
-            errors.add("At least one placeholder is required");
-            return errors;
-        }
+        // 2. Placeholders are optional: a template without any is a fixed policy.
+        //    A missing list is treated like an empty one.
+        List<TemplatePlaceholder> placeholders = templateCreate.getPlaceholders() != null
+                ? templateCreate.getPlaceholders()
+                : List.of();
 
         // 3. Check for duplicate / blank placeholder keys
         Set<String> definedKeys = new HashSet<>();
-        for (TemplatePlaceholder placeholder : templateCreate.getPlaceholders()) {
+        for (TemplatePlaceholder placeholder : placeholders) {
             if (placeholder.getKey() == null || placeholder.getKey().isBlank()) {
                 errors.add("Placeholder key must not be null or blank");
                 continue;
