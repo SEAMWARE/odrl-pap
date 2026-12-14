@@ -99,6 +99,18 @@ public class ValidationResourceTest {
     }
 
     @Test
+    @DisplayName("OPA not finding the module to remove (404) does not hide the reason of the failure")
+    void missingModuleToRemoveKeepsTheReason() {
+        when(odrlMapper.mapOdrl(any())).thenReturn(new MappingResult().addFailure("The permission does not contain an assignee."));
+        WebApplicationException notFound = opaAnswering(404, "not found");
+        when(opaPolicyApi.deletePolicyModule(anyString(), anyBoolean())).thenThrow(notFound);
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> resource.validatePolicy(request()));
+
+        assertTrue(thrown.getMessage().contains("The permission does not contain an assignee."));
+    }
+
+    @Test
     @DisplayName("a module that OPA does not accept (400) is a bad request, with OPA's reason")
     void moduleRefusedByOpaIsIllegalArgument() {
         MappingResult mapping = mapped();

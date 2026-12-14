@@ -158,11 +158,27 @@ public class ValidationResource implements UiApi {
             log.warn("Error", e);
             throw new RuntimeException(e);
         } finally {
-            Response deletionResponse = opaPolicyApi.deletePolicyModule(tempId, false);
-            if (deletionResponse.getStatus() != 200) {
-                log.warn("Was not able to delete the policy {}. Reason: {}",
-                        tempId, deletionResponse.readEntity(String.class));
+            removeModule(tempId);
+        }
+    }
+
+    /**
+     * Removes the temporary module from OPA. It must never throw: this runs when the validation has already
+     * failed, and an exception here would replace the reason of that failure. OPA answers 404 for a module that was
+     * never uploaded (the policy failed before), and then there is nothing to remove.
+     */
+    private void removeModule(String policyId) {
+        try {
+            Response deletion = opaPolicyApi.deletePolicyModule(policyId, false);
+            if (deletion.getStatus() != 200 && deletion.getStatus() != Response.Status.NOT_FOUND.getStatusCode()) {
+                log.warn("Was not able to delete the policy {}. Reason: {}", policyId, reasonOf(deletion));
             }
+        } catch (WebApplicationException e) {
+            if (e.getResponse().getStatus() != Response.Status.NOT_FOUND.getStatusCode()) {
+                log.warn("Was not able to delete the policy {}. Status: {}", policyId, e.getResponse().getStatus());
+            }
+        } catch (RuntimeException e) {
+            log.warn("Was not able to delete the policy {}", policyId, e);
         }
     }
 
