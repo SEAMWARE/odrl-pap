@@ -3,7 +3,8 @@
 ## Parameterized operands
 
 Some operands need an additional parameter from the policy - for example `http:bodyValue`, which needs
-the path of the body-element to read, or `ovc:leftOperand`, which needs the JSON-path of the claim.
+the path of the body-element to read, `http:jwtValue`, which needs the JSON-path of the claim in the
+bearer jwt, or `ovc:leftOperand`, which needs the JSON-path of the claim.
 Such an operand has to be written as the namespaced key itself, carrying the parameter as its value:
 
 ```json
@@ -18,6 +19,35 @@ Such an operand has to be written as the namespaced key itself, carrying the par
 Referencing it via `"odrl:leftOperand": {"@id": "http:bodyValue"}` provides no parameter and is
 rejected with a `400`, since the generated rego would be incomplete. The `/mappings` endpoint reports
 the number of required parameters per mapping as `parameterCount`.
+
+### Accepted parameters
+
+A mapping can narrow the parameters it accepts with `parameterPattern` in `mapping.json`. The path-based
+operands - `http:bodyValue`, `http:jwtValue`, `ovc:leftOperand`, `json:payloadValue` and `json:subjectValue` -
+declare `^\$(\.[^.\[\]"\\\s]+)+$`, so a parameter has to be a dot-notation path with at least one
+segment, e.g. `$.realm_access.roles` or `$.credentialSubject.gx:legalAddress`. A parameter that does not
+match is rejected with a `400` naming the operand. This covers the paths that could never match anyway
+(`$`, `$.a.`, `$..a`, bracket notation such as `$.roles[0]`) and the characters that would otherwise end
+the rego string literal the parameter is rendered into.
+
+Every value a policy contributes to the generated rego - a parameter, a right operand, a target- or an
+assignee-id - is rendered as an escaped rego string literal, so a quote or a backslash in it cannot close
+the literal and have the rest of the value compiled as rego.
+
+## Missing values in logical constraints
+
+If a member of `odrl:and`, `odrl:andSequence` or `odrl:or` cannot be evaluated, for example because a body
+value, a JWT claim or a credential claim does not exist, that member counts as `false`. The other members are
+evaluated as usual, so `odrl:or` with one missing value and one true member permits.
+
+`odrl:xone` is the exception: if any value inside it is missing, also in a nested logical constraint, the whole
+`odrl:xone` is `false`. Otherwise a caller could turn a denial into a permission by leaving out a token or a body
+value that makes another member true.
+
+A top-level constraint with a missing value is always `false`, also for `odrl:neq` and `odrl:isNoneOf`.
+
+The rego is generated when a policy is saved. Policies saved before this behaviour was introduced keep the old
+behaviour, where a missing value made the whole logical constraint `false`, until they are saved again.
 
 ## dome
 
@@ -161,3 +191,4 @@ the number of required parameters per mapping as `parameterCount`.
 | operator | http:isInPath | default | check that left operand is in the path of the right operand |
 | leftOperand | http:path | path(http_part) | returns the currently requested path |
 | leftOperand | http:bodyValue | body_value(body, | retrieves the value of the body content at the given path. |
+| leftOperand | http:jwtValue | jwt_value(token_payload, | retrieves the value of the claim at the given path from the decoded jwt of the request. |
