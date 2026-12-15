@@ -12,6 +12,7 @@ import org.fiware.odrl.verification.TypeVerifier;
 import org.fiware.odrl.verification.VerificationException;
 
 import java.util.ArrayList;
+import java.util.IllegalFormatException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +60,12 @@ public class OdrlMapper {
      */
     private static final String INVALID_PARAMETER_TEMPLATE =
             "The value `%3$s` is not a valid parameter for the %1$s `%2$s`, it has to match `%4$s`.";
+
+    /**
+     * Failure message for a mapping template that cannot be rendered with the values the policy provides, e.g. one
+     * that declares more format parameters than the policy supplies.
+     */
+    private static final String INVALID_TEMPLATE_TEMPLATE = "The mapping `%s` of the %s `%s` cannot be rendered: %s";
 
     /**
      * Wraps a member of a logical constraint, so that an undefined member (e.g. a missing jwt claim) counts as
@@ -402,7 +409,8 @@ public class OdrlMapper {
         String constraintsParameter = String.format("[%s]", constraintListStringJoiner);
         RegoMethod regoOperand = getFromConfig(OdrlAttribute.OPERAND, namespacedOperand);
         packagesToImport.add(regoOperand.regoPackage());
-        return new Constraint(String.format(regoOperand.regoMethod(), constraintsParameter), packagesToImport);
+        return new Constraint(formatTemplate(OdrlAttribute.OPERAND, namespacedOperand.toKey(), regoOperand, constraintsParameter),
+                packagesToImport);
     }
 
     private Map<String, Object> convertToMap(Object theObject) {
@@ -443,7 +451,7 @@ public class OdrlMapper {
                 if (theValue instanceof String stringValue) {
                     leftOperand = formatWithParameter(OdrlAttribute.LEFT_OPERAND, leftOperandType, leftOperandMethod, stringValue);
                 } else {
-                    leftOperand = String.format(leftOperandMethod.regoMethod(), theValue);
+                    leftOperand = formatTemplate(OdrlAttribute.LEFT_OPERAND, leftOperandType, leftOperandMethod, theValue);
                 }
             } else {
                 leftOperand = getUnparameterizedRegoMethod(OdrlAttribute.LEFT_OPERAND, leftOperandType, leftOperandMethod);
@@ -464,7 +472,7 @@ public class OdrlMapper {
         List<String> regoPackages = new ArrayList<>();
 
         if (rightOperandValue.isPresent() && rightOperandValue.get() instanceof List<?> valueList) {
-            mappedConstraint = String.format(operatorMethod.regoMethod(), leftOperand, valueList.stream().map(operand -> {
+            mappedConstraint = formatTemplate(OdrlAttribute.OPERATOR, operatorType, operatorMethod, leftOperand, valueList.stream().map(operand -> {
                 if (operand instanceof String stringOperand) {
                     return RegoString.quote(stringOperand);
                 } else {
@@ -484,7 +492,7 @@ public class OdrlMapper {
                 rightOperand = rightOperandValue.get();
             }
 
-            mappedConstraint = String.format(operatorMethod.regoMethod(), leftOperand, rightOperand);
+            mappedConstraint = formatTemplate(OdrlAttribute.OPERATOR, operatorType, operatorMethod, leftOperand, rightOperand);
             regoPackages.add(operatorMethod.regoPackage());
         }
 
@@ -498,7 +506,8 @@ public class OdrlMapper {
             RegoMethod additionalConstraintRegoMethod = forContext(constraintMapper.getMethod(additionalConstraint));
             Optional<?> additionalConstraintValue = constraintMapper.getValue(additionalConstraint, constraint.get(additionalConstraint));
             if (additionalConstraintValue.isPresent()) {
-                additionalMappedConstraints.add(String.format(additionalConstraintRegoMethod.regoMethod(), additionalConstraintValue.get()));
+                additionalMappedConstraints.add(formatTemplate(OdrlAttribute.CONSTRAINT, additionalConstraint,
+                        additionalConstraintRegoMethod, additionalConstraintValue.get()));
             } else {
                 additionalMappedConstraints.add(getUnparameterizedRegoMethod(OdrlAttribute.CONSTRAINT, additionalConstraint, additionalConstraintRegoMethod));
             }
@@ -514,7 +523,8 @@ public class OdrlMapper {
             additionalMappedConstraints.forEach(constraintListStringJoiner::add);
             String constraintsParameter = String.format("[%s]", constraintListStringJoiner);
             regoPackages.add(mappedConstraintMethod.regoPackage());
-            return new Constraint(String.format(mappedConstraintMethod.regoMethod(), constraintsParameter), regoPackages);
+            return new Constraint(formatTemplate(OdrlAttribute.CONSTRAINT, type, mappedConstraintMethod, constraintsParameter),
+                    regoPackages);
         }
     }
 
@@ -646,7 +656,20 @@ public class OdrlMapper {
             throw new MappingException(String.format(INVALID_PARAMETER_TEMPLATE, odrlAttribute.getValue(), type,
                     parameter, regoMethod.parameterPattern()));
         }
-        return String.format(regoMethod.regoMethod(), RegoString.quote(parameter));
+        return formatTemplate(odrlAttribute, type, regoMethod, RegoString.quote(parameter));
+    }
+
+    /**
+     * Renders a mapping template. A template the arguments cannot fill (e.g. a missing format argument) fails the
+     * mapping with the offending key instead of escaping as an unchecked {@link IllegalFormatException}.
+     */
+    private String formatTemplate(OdrlAttribute odrlAttribute, String type, RegoMethod regoMethod, Object... arguments) throws MappingException {
+        try {
+            return String.format(regoMethod.regoMethod(), arguments);
+        } catch (IllegalFormatException e) {
+            throw new MappingException(String.format(INVALID_TEMPLATE_TEMPLATE, regoMethod.regoMethod(),
+                    odrlAttribute.getValue(), type, e.getMessage()), e);
+        }
     }
 
     /**

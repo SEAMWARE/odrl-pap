@@ -129,6 +129,10 @@ Fixes ticket item 8, third bullet.
   formatted, and record it as a mapping failure that names the offending key, instead of letting it escape. Put the
   catch in `main`'s existing `formatWithParameter` (it already names attribute and key and throws `MappingException`),
   and route any remaining direct `String.format(regoMethod.regoMethod(), …)` through it. Do not add a second helper.
+  _Done as:_ the single catch lives in a private `formatTemplate(attribute, type, regoMethod, Object...)`, which
+  `formatWithParameter` calls after its pattern check. Operator, operand and constraint templates take several unquoted
+  arguments and so cannot use `formatWithParameter` itself. `MappingResult#addFailure` no longer re-formats a reason
+  given without parameters: a reason containing `%` (a template, or a value from the policy) used to throw again.
 - New `src/test/java/org/fiware/odrl/JsonValidationApiTest.java`:
   - `@QuarkusTest` with `OpenPolicyAgentTestResource` and the H2 resource, following `OdrlApiTest`.
   - Posts `ValidationRequest`s with `jsonInput` to `/validate` via Rest-Assured.

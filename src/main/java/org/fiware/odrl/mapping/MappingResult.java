@@ -58,8 +58,11 @@ public class MappingResult {
         imports.add(GENERIC_UTILS_IMPORT);
     }
 
+    /**
+     * Records a failure. Without parameters the reason is taken verbatim, since it may carry {@code %} from the policy.
+     */
     public MappingResult addFailure(String reason, String... parameters) {
-        failureReasons.add(String.format(reason, parameters));
+        failureReasons.add(parameters.length == 0 ? reason : String.format(reason, parameters));
         failed = true;
         return this;
     }
