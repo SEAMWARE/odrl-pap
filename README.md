@@ -438,6 +438,10 @@ How the JSON context reads the input:
 - `odrl:assignee` is compared with `subject.identity`. `odrl:target` is compared with `payload.target`, else with
   `payload.resource.id`. `tmf:*` and the `dome-op:` entity operands read `payload.resource.type` and
   `payload.resource.entity`.
+- `ovc:` is deliberately left out of the policy's `@context`. Compaction ignores the policy's own `@context` and uses
+  only the built-in context and the request's `additionalContexts`. A policy that declares
+  `"ovc": "https://w3id.org/gaia-x/ovc/1/"` therefore keeps the full IRIs and fails to map with `400`. An undeclared
+  `ovc:` stays `ovc:leftOperand`, which is the key in `mapping.json`.
 - Target and assignee are optional. In HTTP mode they stay mandatory.
 - The permissions of a policy are alternatives: the request is allowed if one of them allows it, and denied if
   none does. This applies to both contexts.

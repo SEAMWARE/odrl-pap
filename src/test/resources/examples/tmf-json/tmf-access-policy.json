@@ -1,7 +1,6 @@
 {
   "@context": {
-    "odrl": "http://www.w3.org/ns/odrl/2/",
-    "json": "https://odrl-pap.io/json#"
+    "odrl": "http://www.w3.org/ns/odrl/2/"
   },
   "@id": "urn:example:policy:tmf-access",
   "odrl:uid": "urn:example:policy:tmf-access",
