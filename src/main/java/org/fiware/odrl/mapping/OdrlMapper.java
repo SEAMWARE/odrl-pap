@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.inject.Instance;
 import lombok.extern.slf4j.Slf4j;
+import org.fiware.odrl.jsonld.EvaluationContext;
 import org.fiware.odrl.rego.RegoMethod;
 import org.fiware.odrl.rego.RegoString;
 import org.fiware.odrl.verification.TypeVerifier;
@@ -84,6 +85,8 @@ public class OdrlMapper {
 
     private MappingResult mappingResult;
 
+    private EvaluationContext evaluationContext = EvaluationContext.HTTP;
+
     public OdrlMapper(ObjectMapper objectMapper, MappingConfiguration mappingConfiguration, Instance<TypeVerifier> typeVerifiers, LeftOperandMapper leftOperandMapper, ConstraintMapper constraintMapper, OperatorMapper operatorMapper, RightOperandMapper rightOperandMapper) {
         this.objectMapper = objectMapper;
         this.mappingConfiguration = mappingConfiguration;
@@ -94,8 +97,19 @@ public class OdrlMapper {
         this.rightOperandMapper = rightOperandMapper;
     }
 
+    /**
+     * Maps the policy for {@link EvaluationContext#HTTP}, i.e. for evaluation at the API gateway.
+     */
     public MappingResult mapOdrl(Map<String, Object> policy) {
+        return mapOdrl(policy, EvaluationContext.HTTP);
+    }
 
+    /**
+     * Maps the policy, emitting the rego-methods configured for the given evaluation context.
+     */
+    public MappingResult mapOdrl(Map<String, Object> policy, EvaluationContext evaluationContext) {
+
+        this.evaluationContext = evaluationContext;
         mappingResult = new MappingResult();
 
         try {
@@ -459,7 +473,7 @@ public class OdrlMapper {
         } else {
             Object rightOperand;
             if (rightOperandValue.isEmpty()) {
-                RegoMethod ro = rightOperandMapper.getMethod(rightOperandType);
+                RegoMethod ro = forContext(rightOperandMapper.getMethod(rightOperandType));
                 rightOperand = getUnparameterizedRegoMethod(OdrlAttribute.RIGHT_OPERAND, rightOperandType, ro);
                 mappingResult.addImport(ro.regoPackage());
             } else if (rightOperandValue.get() instanceof String) {
@@ -479,7 +493,7 @@ public class OdrlMapper {
 
         List<String> additionalMappedConstraints = new ArrayList<>();
         for (String additionalConstraint : additionalConstraints) {
-            RegoMethod additionalConstraintRegoMethod = constraintMapper.getMethod(additionalConstraint);
+            RegoMethod additionalConstraintRegoMethod = forContext(constraintMapper.getMethod(additionalConstraint));
             Optional<?> additionalConstraintValue = constraintMapper.getValue(additionalConstraint, constraint.get(additionalConstraint));
             if (additionalConstraintValue.isPresent()) {
                 additionalMappedConstraints.add(String.format(additionalConstraintRegoMethod.regoMethod(), additionalConstraintValue.get()));
@@ -492,7 +506,7 @@ public class OdrlMapper {
         if (additionalMappedConstraints.isEmpty()) {
             return new Constraint(mappedConstraint, regoPackages);
         } else {
-            RegoMethod mappedConstraintMethod = constraintMapper.getMethod(type);
+            RegoMethod mappedConstraintMethod = forContext(constraintMapper.getMethod(type));
             StringJoiner constraintListStringJoiner = new StringJoiner(",");
             constraintListStringJoiner.add(mappedConstraint);
             additionalMappedConstraints.forEach(constraintListStringJoiner::add);
@@ -593,7 +607,15 @@ public class OdrlMapper {
         RegoMap regoMap = Optional.ofNullable(namespacedMap.get(namespacedValue.namespace()))
                 .orElseThrow(() -> new MappingException(String.format("No mapping for `%s:%s` configured", odrlAttribute, namespacedValue.namespace())));
         return Optional.ofNullable(regoMap.get(namespacedValue.value()))
+                .map(this::forContext)
                 .orElseThrow(() -> new MappingException(String.format("No mapping for `%s:%s:%s` configured", odrlAttribute, namespacedValue.namespace(), namespacedValue.value())));
+    }
+
+    /**
+     * Resolves a configured mapping for the current evaluation context; {@code null} stays {@code null}.
+     */
+    private RegoMethod forContext(RegoMethod regoMethod) {
+        return regoMethod == null ? null : regoMethod.forContext(evaluationContext);
     }
 
     private void mapAction(Object theAction) throws MappingException {
