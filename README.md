@@ -358,6 +358,95 @@ Things to keep in mind:
   `http:bodyValue` and `ovc:leftOperand`.
   See [Missing values in logical constraints](doc/REGO.md#missing-values-in-logical-constraints).
 
+### Evaluating a JSON input (/validate with jsonInput)
+
+`POST /validate` evaluates a policy without storing it. If the request contains a `jsonInput`, the policy is
+translated for the JSON evaluation context and evaluated against `jsonInput.payload` and `jsonInput.subject`.
+Otherwise it is evaluated against the gateway-shaped `testRequest`. The TMForum API uses the JSON context to decide
+access to a single entity: the payload carries the action and the TMF entity, the subject carries the identity and
+the claims of the caller.
+
+The following policy (also available as [example](src/test/resources/examples/tmf-json/tmf-access-policy.json))
+allows reading for every caller with a credential from `DE`, `AT` or `CH`, and any other action only for
+`did:web:a.example.org` with such a credential:
+
+```shell
+curl -X POST http://localhost:8081/validate -H 'Content-Type: application/json' -d '{
+  "policy": {
+    "@context": {
+      "odrl": "http://www.w3.org/ns/odrl/2/"
+    },
+    "@id": "urn:example:policy:tmf-access",
+    "odrl:uid": "urn:example:policy:tmf-access",
+    "@type": "odrl:Policy",
+    "odrl:permission": [
+      {
+        "odrl:action": { "@id": "odrl:read" },
+        "odrl:constraint": {
+          "@type": "odrl:Constraint",
+          "ovc:leftOperand": "$.credentialSubject.country",
+          "odrl:operator": { "@id": "odrl:isAnyOf" },
+          "odrl:rightOperand": ["DE", "AT", "CH"]
+        }
+      },
+      {
+        "odrl:assignee": "did:web:a.example.org",
+        "odrl:action": { "@id": "odrl:use" },
+        "odrl:constraint": {
+          "@type": "odrl:Constraint",
+          "ovc:leftOperand": "$.credentialSubject.country",
+          "odrl:operator": { "@id": "odrl:isAnyOf" },
+          "odrl:rightOperand": ["DE", "AT", "CH"]
+        }
+      }
+    ]
+  },
+  "jsonInput": {
+    "payload": {
+      "action": "use",
+      "resource": {
+        "id": "urn:ngsi-ld:product-offering:42",
+        "type": "productOffering",
+        "entity": {
+          "id": "urn:ngsi-ld:product-offering:42",
+          "lifecycleStatus": "Launched"
+        }
+      }
+    },
+    "subject": {
+      "identity": "did:web:a.example.org",
+      "claims": {
+        "verifiableCredential": {
+          "type": ["VerifiableCredential", "UserCredential"],
+          "credentialSubject": { "country": "DE" }
+        }
+      }
+    }
+  }
+}'
+```
+
+The answer is `{"allow":true}`. Without `identity`, or with a credential from `FR`, it is `{"allow":false}`. With
+`"action": "read"`, a caller without `identity` is allowed as well.
+
+How the JSON context reads the input:
+- Actions compare `payload.action`. `odrl:read` and `json:read` match `read`. `odrl:use` and `json:use` match any of
+  `read`, `write`, `create`, `delete`, `use` and `modify`.
+- The claims for `ovc:leftOperand`, `vc:*` and `http:jwtValue` come from `subject.claims`. If there are no claims,
+  they come from the decoded `subject.token`, with or without a `Bearer ` prefix. As in HTTP mode, the token is only
+  decoded and not verified, so the caller of `/validate` has to verify it.
+- `odrl:assignee` is compared with `subject.identity`. `odrl:target` is compared with `payload.target`, else with
+  `payload.resource.id`. `tmf:*` and the `dome-op:` entity operands read `payload.resource.type` and
+  `payload.resource.entity`.
+- Target and assignee are optional. In HTTP mode they stay mandatory.
+- The permissions of a policy are alternatives: the request is allowed if one of them allows it, and denied if
+  none does. This applies to both contexts.
+- `ngsild:create`, `dome-op:relatedParty` and `dome-op:owner` read the HTTP request, so in the JSON context a
+  constraint or action using them is always `false`.
+- A policy that cannot be mapped is answered with a `400` that names the failing key.
+
+See [JSON evaluation context](doc/REGO.md#json-evaluation-context) for the rego side.
+
 ### JSON-LD
 
 The policies are provided in Json-LD. In order to be properly translated, they need to be compacted, containing namespace prefixes. E.g.:

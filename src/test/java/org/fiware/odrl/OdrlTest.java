@@ -408,6 +408,30 @@ public abstract class OdrlTest {
 		);
 	}
 
+	/** TMForum access policy: read for DE/AT/CH credentials, use additionally for one did; standard ODRL actions. */
+	protected static final String TMF_ACCESS_POLICY = "tmf-access-policy.json";
+	/** {@link #TMF_ACCESS_POLICY} written with the {@code json:read}/{@code json:use} actions. */
+	protected static final String TMF_ACCESS_POLICY_JSON_ACTIONS = "tmf-access-policy-json-actions.json";
+
+	/**
+	 * TMForum access policy, payload action, credential country, whether the subject has an identity, and the decision.
+	 * {@code odrl:use} and {@code json:use} match any action, so {@code write} is allowed for the named subject only.
+	 */
+	public static Stream<Arguments> tmfAccessPolicyDecisions() {
+		return Stream.of(TMF_ACCESS_POLICY, TMF_ACCESS_POLICY_JSON_ACTIONS).flatMap(policy -> Stream.of(
+				Arguments.of(policy, "read", "DE", true, true),
+				Arguments.of(policy, "read", "DE", false, true),
+				Arguments.of(policy, "read", "FR", true, false),
+				Arguments.of(policy, "read", "FR", false, false),
+				Arguments.of(policy, "use", "DE", true, true),
+				Arguments.of(policy, "use", "DE", false, false),
+				Arguments.of(policy, "use", "FR", true, false),
+				Arguments.of(policy, "use", "FR", false, false),
+				Arguments.of(policy, "write", "DE", true, true),
+				Arguments.of(policy, "write", "DE", false, false)
+		));
+	}
+
 	/**
 	 * Policy and {@code jsonInput} that cannot be mapped, with a fragment the {@code 400} error message has to contain.
 	 */
