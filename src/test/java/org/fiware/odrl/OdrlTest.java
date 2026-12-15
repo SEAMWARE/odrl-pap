@@ -94,6 +94,16 @@ public abstract class OdrlTest {
 		);
 	}
 
+	protected static final String PERMISSION_ALTERNATIVES_POLICY = "/examples/http/permission-alternatives.json";
+
+	public static Stream<Arguments> permissionAlternativeDecisions() {
+		return Stream.of(
+				Arguments.of("https://other-issuer.org", true),
+				Arguments.of(JWT_TRUSTED_ISSUER, true),
+				Arguments.of("https://untrusted-issuer.org", false)
+		);
+	}
+
 	public static Stream<Arguments> validCombinations() throws JsonProcessingException {
 		return Stream.of(
 				Arguments.of(
