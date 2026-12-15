@@ -1,5 +1,7 @@
 package utils.generic_test
 
+import data.odrl.operand
+import data.odrl.operator
 import data.utils.generic
 import rego.v1
 
@@ -140,4 +142,24 @@ test_target_prefers_target_over_resource_id if {
 
 test_target_absent if {
 	not generic.target with input as request_with_payload({"resource": {"lifecycleStatus": "Launched"}})
+}
+
+# -----------------------
+# Tests for subject accessors in logical constraints of an anonymous request
+# -----------------------
+anonymous_request := {"request": {"payload": {"action": "read"}}}
+
+test_or_identity_of_anonymous_request_counts_as_false if {
+	operand.or_operand([
+		true in [member_result | member_result := operator.eq_operator(generic.get_value("$.action"), "read")],
+		true in [member_result | member_result := operator.is_any_of_operator(generic.identity, ["did:web:a.example.org"])],
+	]) with input as anonymous_request
+}
+
+test_or_credential_and_token_of_anonymous_request_count_as_false if {
+	operand.or_operand([
+		true in [member_result | member_result := operator.eq_operator(generic.verifiable_credential.credentialSubject.country, "DE")],
+		true in [member_result | member_result := operator.eq_operator(generic.decoded_token_payload.sub, "alice")],
+		true in [member_result | member_result := true],
+	]) with input as anonymous_request
 }
