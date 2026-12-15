@@ -1,0 +1,114 @@
+package utils.generic_test
+
+import data.utils.generic
+import rego.v1
+
+credential := {"type": ["VerifiableCredential", "UserCredential"], "credentialSubject": {"country": "DE"}}
+
+signing_key := {"kty": "oct", "k": "c2VjcmV0"}
+
+token_for(claims) := io.jwt.encode_sign({"alg": "HS256", "typ": "JWT"}, claims, signing_key)
+
+request_with_subject(subject) := {"request": {"payload": {}, "subject": subject}}
+
+# -----------------------
+# Tests for decoded_token_payload
+# -----------------------
+test_decoded_token_payload_from_claims if {
+	claims := {"sub": "alice"}
+	generic.decoded_token_payload == claims with input as request_with_subject({"claims": claims})
+}
+
+test_decoded_token_payload_claims_preferred_over_token if {
+	subject := {"claims": {"sub": "alice"}, "token": token_for({"sub": "bob"})}
+	generic.decoded_token_payload == {"sub": "alice"} with input as request_with_subject(subject)
+}
+
+test_decoded_token_payload_from_bearer_token if {
+	subject := {"token": concat(" ", ["Bearer", token_for({"sub": "alice"})])}
+	generic.decoded_token_payload == {"sub": "alice"} with input as request_with_subject(subject)
+}
+
+test_decoded_token_payload_from_lowercase_bearer_token if {
+	subject := {"token": concat(" ", ["bearer", token_for({"sub": "alice"})])}
+	generic.decoded_token_payload == {"sub": "alice"} with input as request_with_subject(subject)
+}
+
+test_decoded_token_payload_from_unprefixed_token if {
+	subject := {"token": token_for({"sub": "alice"})}
+	generic.decoded_token_payload == {"sub": "alice"} with input as request_with_subject(subject)
+}
+
+test_decoded_token_payload_absent if {
+	not generic.decoded_token_payload with input as request_with_subject({"id": "alice"})
+}
+
+# -----------------------
+# Tests for verifiable_credential
+# -----------------------
+test_verifiable_credential_from_verifiable_credential_object if {
+	subject := {"claims": {"verifiableCredential": credential}}
+	generic.verifiable_credential == credential with input as request_with_subject(subject)
+}
+
+test_verifiable_credential_from_verifiable_credential_array if {
+	subject := {"claims": {"verifiableCredential": [credential, {"type": ["Other"]}]}}
+	generic.verifiable_credential == credential with input as request_with_subject(subject)
+}
+
+test_verifiable_credential_from_vc_object if {
+	subject := {"claims": {"vc": credential}}
+	generic.verifiable_credential == credential with input as request_with_subject(subject)
+}
+
+test_verifiable_credential_from_vc_array if {
+	subject := {"claims": {"vc": [credential]}}
+	generic.verifiable_credential == credential with input as request_with_subject(subject)
+}
+
+test_verifiable_credential_prefers_verifiable_credential_over_vc if {
+	subject := {"claims": {"verifiableCredential": credential, "vc": {"type": ["Other"]}}}
+	generic.verifiable_credential == credential with input as request_with_subject(subject)
+}
+
+test_verifiable_credential_from_token if {
+	subject := {"token": token_for({"verifiableCredential": credential})}
+	generic.verifiable_credential == credential with input as request_with_subject(subject)
+}
+
+test_verifiable_credential_absent if {
+	not generic.verifiable_credential with input as request_with_subject({"claims": {"sub": "alice"}})
+}
+
+test_verifiable_credential_empty_array if {
+	not generic.verifiable_credential with input as request_with_subject({"claims": {"vc": []}})
+}
+
+# -----------------------
+# Tests for get_value / get_subject_value
+# -----------------------
+test_get_value_plain_path if {
+	generic.get_value("$.my.field") == 1 with input as {"request": {"payload": {"my": {"field": 1}}}}
+}
+
+test_get_value_array_index if {
+	payload := {"relatedParty": [{"role": "Owner"}]}
+	generic.get_value("$.relatedParty.0.role") == "Owner" with input as {"request": {"payload": payload}}
+}
+
+test_get_value_numeric_string_key if {
+	generic.get_value("$.codes.0") == "zero" with input as {"request": {"payload": {"codes": {"0": "zero"}}}}
+}
+
+test_get_value_missing_path if {
+	not generic.get_value("$.my.other") with input as {"request": {"payload": {"my": {"field": 1}}}}
+}
+
+test_get_subject_value_array_index if {
+	subject := {"claims": {"vc": [{"credentialSubject": {"country": "DE"}}]}}
+	generic.get_subject_value("$.claims.vc.0.credentialSubject.country") == "DE" with input as request_with_subject(subject)
+}
+
+test_get_subject_value_missing_path if {
+	not generic.get_subject_value("$.claims.sub") with input as request_with_subject({"claims": {}})
+}
