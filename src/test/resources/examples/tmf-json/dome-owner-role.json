@@ -1,0 +1,24 @@
+{
+  "@context": {
+    "odrl": "http://www.w3.org/ns/odrl/2/",
+    "json": "https://odrl-pap.io/json#",
+    "dome-op": "https://github.com/DOME-Marketplace/dome-odrl-profile#"
+  },
+  "@id": "urn:example:policy:tmf-json-dome-owner-role",
+  "@type": "odrl:Policy",
+  "odrl:permission": {
+    "odrl:action": {
+      "@id": "json:use"
+    },
+    "odrl:constraint": {
+      "@type": "odrl:Constraint",
+      "odrl:leftOperand": {
+        "@id": "dome-op:relatedParty_role"
+      },
+      "odrl:operator": {
+        "@id": "odrl:hasPart"
+      },
+      "odrl:rightOperand": "Owner"
+    }
+  }
+}

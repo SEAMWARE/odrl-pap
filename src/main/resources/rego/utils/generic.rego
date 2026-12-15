@@ -18,6 +18,10 @@ payload := request.payload
 # alias for the payload, for compatibility with existing mappings that use helper.entity
 entity := payload
 
+## resource_entity
+# the entity of the payload's resource, e.g. a TMForum entity
+resource_entity := payload.resource.entity
+
 ## subject
 # the subject/identity information from the input request
 subject := request.subject

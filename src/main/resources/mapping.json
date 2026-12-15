@@ -4,56 +4,65 @@
       "modify": {
         "description": "Checks if the given http-request is a modification(e.g. of type PATCH).",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_modification(helper.http_part)"
+        "regoMethod": "odrl_action.is_modification(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_modification_from_payload(generic.payload)"
       },
       "delete": {
         "description": "Checks if the given http-request is a deletion(e.g. of type DELETE).",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_deletion(helper.http_part)"
+        "regoMethod": "odrl_action.is_deletion(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_deletion_from_payload(generic.payload)"
       },
       "read": {
         "description": "Checks if the given http-request is a read(e.g. of type GET).",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_read(helper.http_part)"
+        "regoMethod": "odrl_action.is_read(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_read_from_payload(generic.payload)"
       },
       "use": {
         "description": "Checks if the given http-request is a general usage(e.g. of type DELETE/GET/POST/PUT/PATCH).",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_use(helper.http_part)"
+        "regoMethod": "odrl_action.is_use(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_use_from_payload(generic.payload)"
       }
     },
     "dome-op": {
       "modify": {
         "description": "Checks if the given http-request is a general usage(e.g. of type DELETE/GET/POST/PUT/PATCH).",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_modification(helper.http_part)"
+        "regoMethod": "odrl_action.is_modification(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_modification_from_payload(generic.payload)"
       },
       "write": {
         "description": "Checks if the given http-request is a write request(e.g. of type DELETE/GET/POST/PUT/PATCH).",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_modification(helper.http_part)"
+        "regoMethod": "odrl_action.is_modification(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_modification_from_payload(generic.payload)"
       },
       "read": {
         "description": "Checks if the given http-request is a read(e.g. of type GET).",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_read(helper.http_part)"
+        "regoMethod": "odrl_action.is_read(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_read_from_payload(generic.payload)"
       },
       "create": {
         "description": "Checks if the given http-request is a creation(e.g. of type POST).",
         "regoPackage": "dome.action as dome_action",
-        "regoMethod": "dome_action.is_creation(helper.http_part)"
+        "regoMethod": "dome_action.is_creation(helper.http_part)",
+        "jsonRegoMethod": "dome_action.is_creation_from_payload(generic.payload)"
       }
     },
     "tmf": {
       "create": {
         "description": "Checks if the given http-request is a creation(e.g. of type POST).",
         "regoPackage": "tmf.action as tmf_action",
-        "regoMethod": "tmf_action.is_creation(helper.http_part)"
+        "regoMethod": "tmf_action.is_creation(helper.http_part)",
+        "jsonRegoMethod": "tmf_action.is_creation_from_payload(generic.payload)"
       }
     },
     "ngsild": {
       "create": {
-        "description": "Checks if the given http-request is a creation(e.g. of type POST).",
+        "description": "Checks if the given http-request is a creation(e.g. of type POST). HTTP only: NGSI-LD requests are evaluated at the gateway, not via jsonInput.",
         "regoPackage": "ngsild.action as ngsild_action",
         "regoMethod": "ngsild_action.is_creation(helper.http_part)"
       }
@@ -299,41 +308,46 @@
         "jsonRegoMethod": "dome_lo.current_party(generic.verifiable_credential)"
       },
       "relatedParty": {
-        "description": "Returns the related party from the targeted TMForum Entity. Retrieves the entity from the request's target.",
+        "description": "Returns the related party from the targeted TMForum Entity. Retrieves the entity from the request's target. HTTP only: the entity is fetched from the request path.",
         "regoPackage": "dome.leftOperand as dome_lo",
         "regoMethod": "dome_lo.related_party(helper.http_part)"
       },
       "owner": {
-        "description": "Returns the related party with role `Owner` from the list of related parties.",
+        "description": "Returns the related party with role `Owner` from the list of related parties. HTTP only: the entity is fetched from the request path.",
         "regoPackage": "dome.leftOperand as dome_lo",
         "regoMethod": "dome_lo.owner(dome_lo.related_party(helper.http_part))"
       },
       "relatedParty_role": {
-        "description": "Returns the role of the related party.",
+        "description": "Returns the role of the related party. With jsonInput, returns the list of roles of the entity's relatedParty entries, so use odrl:hasPart instead of odrl:isAnyOf.",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.related_party_role(helper.entity)"
+        "regoMethod": "dome_lo.related_party_role(helper.entity)",
+        "jsonRegoMethod": "dome_lo.related_party_roles(generic.resource_entity)"
       },
       "validFor_startDateTime": {
         "description": "Returns the start of validity for a given entity.",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.valid_for_start_date_time(helper.entity)"
+        "regoMethod": "dome_lo.valid_for_start_date_time(helper.entity)",
+        "jsonRegoMethod": "dome_lo.valid_for_start_date_time(generic.resource_entity)"
       },
       "validFor_endDateTime": {
         "description": "Returns the end of validity for a given entity.",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.valid_for_end_date_time(helper.entity)"
+        "regoMethod": "dome_lo.valid_for_end_date_time(helper.entity)",
+        "jsonRegoMethod": "dome_lo.valid_for_end_date_time(generic.resource_entity)"
       }
     },
     "tmf": {
       "lifecycleStatus": {
         "description": "Returns the current lifeCycleStatus for a requested TMF-Entity.",
         "regoPackage": "tmf.leftOperand as tmf_lo",
-        "regoMethod": "tmf_lo.life_cycle_status(helper.entity)"
+        "regoMethod": "tmf_lo.life_cycle_status(helper.entity)",
+        "jsonRegoMethod": "tmf_lo.life_cycle_status(generic.resource_entity)"
       },
       "resource": {
         "description": "Returns the type for a requested TMF-Resource.",
         "regoPackage": "tmf.leftOperand as tmf_lo",
-        "regoMethod": "tmf_lo.resource_type(helper.http_part)"
+        "regoMethod": "tmf_lo.resource_type(helper.http_part)",
+        "jsonRegoMethod": "tmf_lo.resource_type_from_payload(generic.payload)"
       }
     },
     "ovc": {
