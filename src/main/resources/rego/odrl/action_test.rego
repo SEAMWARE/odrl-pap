@@ -73,3 +73,42 @@ test_is_use_false if {
 	request := {"method": "OPTIONS"}
 	odrl.is_use(request) == false
 }
+
+# -----------------------
+# Tests for the jsonInput payload actions
+# -----------------------
+payload_action_cases := {
+	"read is read": {"action": "read", "read": true, "modification": false, "deletion": false, "use": true},
+	"modify is modification": {"action": "modify", "read": false, "modification": true, "deletion": false, "use": true},
+	"write is modification": {"action": "write", "read": false, "modification": true, "deletion": false, "use": true},
+	"delete is deletion": {"action": "delete", "read": false, "modification": false, "deletion": true, "use": true},
+	"create is use only": {"action": "create", "read": false, "modification": false, "deletion": false, "use": true},
+	"unknown action": {"action": "launch", "read": false, "modification": false, "deletion": false, "use": false},
+}
+
+test_is_read_from_payload[name] if {
+	some name, tc in payload_action_cases
+	odrl.is_read_from_payload({"action": tc.action}) == tc.read
+}
+
+test_is_modification_from_payload[name] if {
+	some name, tc in payload_action_cases
+	odrl.is_modification_from_payload({"action": tc.action}) == tc.modification
+}
+
+test_is_deletion_from_payload[name] if {
+	some name, tc in payload_action_cases
+	odrl.is_deletion_from_payload({"action": tc.action}) == tc.deletion
+}
+
+test_is_use_from_payload[name] if {
+	some name, tc in payload_action_cases
+	odrl.is_use_from_payload({"action": tc.action}) == tc.use
+}
+
+test_payload_actions_false_without_action if {
+	odrl.is_read_from_payload({}) == false
+	odrl.is_modification_from_payload({}) == false
+	odrl.is_deletion_from_payload({}) == false
+	odrl.is_use_from_payload({}) == false
+}

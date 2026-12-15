@@ -58,3 +58,41 @@ test_valid_for_start_date_time if {
 	t := leftOperand.valid_for_start_date_time(entity)
 	t == 1768557600000000000
 }
+
+# ---------- related_party_roles() ----------
+test_related_party_roles_several_parties if {
+	entity := {"relatedParty": [
+		{"id": "1", "role": "Owner"},
+		{"id": "2", "role": "Seller"},
+	]}
+	leftOperand.related_party_roles(entity) == ["Owner", "Seller"]
+}
+
+test_related_party_roles_no_parties if {
+	leftOperand.related_party_roles({"relatedParty": []}) == []
+}
+
+# ---------- valid_for_*_date_time() on the TMF DateTime and the legacy DataTime fields ----------
+valid_for_cases := {
+	"DateTime": {"validFor": {"startDateTime": "2026-01-16T10:00:00Z", "endDateTime": "2026-01-16T12:00:00Z"}},
+	"DataTime": {"validFor": {"startDataTime": "2026-01-16T10:00:00Z", "endDataTime": "2026-01-16T12:00:00Z"}},
+	"DateTime preferred": {"validFor": {
+		"startDateTime": "2026-01-16T10:00:00Z", "endDateTime": "2026-01-16T12:00:00Z",
+		"startDataTime": "2000-01-01T00:00:00Z", "endDataTime": "2000-01-01T00:00:00Z",
+	}},
+}
+
+test_valid_for_start_date_time_fields[name] if {
+	some name, entity in valid_for_cases
+	leftOperand.valid_for_start_date_time(entity) == 1768557600000000000
+}
+
+test_valid_for_end_date_time_fields[name] if {
+	some name, entity in valid_for_cases
+	leftOperand.valid_for_end_date_time(entity) == 1768564800000000000
+}
+
+test_valid_for_undefined_without_field if {
+	not leftOperand.valid_for_start_date_time({"validFor": {}})
+	not leftOperand.valid_for_end_date_time({"validFor": {}})
+}

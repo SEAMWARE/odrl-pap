@@ -1,0 +1,26 @@
+{
+  "payload": {
+    "action": "create",
+    "resource": {
+      "id": "urn:ngsi-ld:catalog:42",
+      "type": "catalog",
+      "entity": {
+        "id": "urn:ngsi-ld:catalog:42",
+        "lifecycleStatus": "Retired",
+        "relatedParty": [
+          {
+            "id": "did:web:a.example.org",
+            "role": "Seller"
+          }
+        ],
+        "validFor": {
+          "startDateTime": "2019-01-01T00:00:00Z",
+          "endDateTime": "2019-12-31T23:59:59Z"
+        }
+      }
+    }
+  },
+  "subject": {
+    "identity": "did:web:a.example.org"
+  }
+}

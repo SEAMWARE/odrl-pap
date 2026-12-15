@@ -389,7 +389,22 @@ public abstract class OdrlTest {
 				// odrl:xone with a missing value is denied, even if its other member is true
 				Arguments.of("anonymous-read-xone-named.json", "read-anonymous.json", false),
 				Arguments.of("anonymous-read-xone-named.json", "use-named.json", true),
-				Arguments.of("anonymous-read-xone-named.json", "read-named.json", false)
+				Arguments.of("anonymous-read-xone-named.json", "read-named.json", false),
+				// tmf:, odrl: and dome-op: vocabulary read from the payload's resource and action
+				Arguments.of("tmf-resource-type.json", "offering-read.json", true),
+				Arguments.of("tmf-resource-type.json", "catalog-create.json", false),
+				Arguments.of("tmf-lifecycle-launched.json", "offering-read.json", true),
+				Arguments.of("tmf-lifecycle-launched.json", "catalog-create.json", false),
+				Arguments.of("tmf-create.json", "catalog-create.json", true),
+				Arguments.of("tmf-create.json", "offering-read.json", false),
+				Arguments.of("odrl-read.json", "offering-read.json", true),
+				Arguments.of("odrl-read.json", "offering-write.json", false),
+				Arguments.of("odrl-use.json", "offering-read.json", true),
+				Arguments.of("odrl-use.json", "catalog-create.json", true),
+				Arguments.of("dome-owner-role.json", "offering-read.json", true),
+				Arguments.of("dome-owner-role.json", "catalog-create.json", false),
+				Arguments.of("dome-valid-until.json", "offering-read.json", true),
+				Arguments.of("dome-valid-until.json", "catalog-create.json", false)
 		);
 	}
 

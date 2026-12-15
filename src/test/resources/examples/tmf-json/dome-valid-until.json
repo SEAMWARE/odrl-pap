@@ -1,0 +1,28 @@
+{
+  "@context": {
+    "odrl": "http://www.w3.org/ns/odrl/2/",
+    "json": "https://odrl-pap.io/json#",
+    "dome-op": "https://github.com/DOME-Marketplace/dome-odrl-profile#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#"
+  },
+  "@id": "urn:example:policy:tmf-json-dome-valid-until",
+  "@type": "odrl:Policy",
+  "odrl:permission": {
+    "odrl:action": {
+      "@id": "json:use"
+    },
+    "odrl:constraint": {
+      "@type": "odrl:Constraint",
+      "odrl:leftOperand": {
+        "@id": "dome-op:validFor_endDateTime"
+      },
+      "odrl:operator": {
+        "@id": "odrl:gt"
+      },
+      "odrl:rightOperand": {
+        "@value": 1577836800000000000,
+        "@type": "xsd:integer"
+      }
+    }
+  }
+}

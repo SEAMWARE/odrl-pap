@@ -42,6 +42,10 @@ public class EvaluationContextMappingTest {
     private static final String POLICY_UID = "urn:test:policy:context";
     private static final String TARGET_ID = "urn:test:target";
     private static final String ASSIGNEE_ID = "did:web:test.example.org";
+    /** Vocabulary keys of the parameterized mapping rows that are actions rather than left operands. */
+    private static final List<String> ACTION_KEYS = List.of(
+            "odrl:read", "odrl:modify", "odrl:delete", "odrl:use", "dome-op:read", "dome-op:modify",
+            "dome-op:write", "dome-op:create", "tmf:create");
 
     private static final String HTTP_METHOD = "test_lo.http_value(helper.http_part)";
     private static final String JSON_METHOD = "test_lo.json_value(generic.payload)";
@@ -109,6 +113,60 @@ public class EvaluationContextMappingTest {
                 Arguments.of(OVERRIDDEN_OPERAND, EvaluationContext.HTTP, HTTP_METHOD, JSON_METHOD),
                 Arguments.of(DEFAULT_ONLY_OPERAND, EvaluationContext.JSON, DEFAULT_ONLY_METHOD, null),
                 Arguments.of(DEFAULT_ONLY_OPERAND, EvaluationContext.HTTP, DEFAULT_ONLY_METHOD, null));
+    }
+
+    @ParameterizedTest(name = "{0} in {1}")
+    @MethodSource("vocabularyContextMappings")
+    @DisplayName("Actions and entity operands of the shipped vocabulary map to their JSON-mode rego-method.")
+    void mapsVocabularyForContext(String key, EvaluationContext context, String expected, String unexpected) {
+        Map<String, Object> policy = ACTION_KEYS.contains(key)
+                ? createActionPolicy(key)
+                : createPolicy(Map.of("odrl:leftOperand", key));
+        MappingResult result = createMapper().mapOdrl(policy, context);
+
+        assertFalse(result.isFailed(), "The mapping should not fail: " + result.getFailureReasons());
+        String rego = result.getRego(TEST_PACKAGE_NAME);
+        assertTrue(rego.contains(expected), String.format("The rego should contain `%s`, but was: %s", expected, rego));
+        assertFalse(rego.contains(unexpected),
+                String.format("The rego should not contain `%s`, but was: %s", unexpected, rego));
+    }
+
+    static Stream<Arguments> vocabularyContextMappings() {
+        return Stream.of(
+                Arguments.of("odrl:read", "odrl_action.is_read(helper.http_part)",
+                        "odrl_action.is_read_from_payload(generic.payload)"),
+                Arguments.of("odrl:modify", "odrl_action.is_modification(helper.http_part)",
+                        "odrl_action.is_modification_from_payload(generic.payload)"),
+                Arguments.of("odrl:delete", "odrl_action.is_deletion(helper.http_part)",
+                        "odrl_action.is_deletion_from_payload(generic.payload)"),
+                Arguments.of("odrl:use", "odrl_action.is_use(helper.http_part)",
+                        "odrl_action.is_use_from_payload(generic.payload)"),
+                Arguments.of("dome-op:read", "odrl_action.is_read(helper.http_part)",
+                        "odrl_action.is_read_from_payload(generic.payload)"),
+                Arguments.of("dome-op:modify", "odrl_action.is_modification(helper.http_part)",
+                        "odrl_action.is_modification_from_payload(generic.payload)"),
+                Arguments.of("dome-op:write", "odrl_action.is_modification(helper.http_part)",
+                        "odrl_action.is_modification_from_payload(generic.payload)"),
+                Arguments.of("dome-op:create", "dome_action.is_creation(helper.http_part)",
+                        "dome_action.is_creation_from_payload(generic.payload)"),
+                Arguments.of("tmf:create", "tmf_action.is_creation(helper.http_part)",
+                        "tmf_action.is_creation_from_payload(generic.payload)"),
+                Arguments.of("tmf:resource", "tmf_lo.resource_type(helper.http_part)",
+                        "tmf_lo.resource_type_from_payload(generic.payload)"),
+                Arguments.of("tmf:lifecycleStatus", "tmf_lo.life_cycle_status(helper.entity)",
+                        "tmf_lo.life_cycle_status(generic.resource_entity)"),
+                Arguments.of("dome-op:relatedParty_role", "dome_lo.related_party_role(helper.entity)",
+                        "dome_lo.related_party_roles(generic.resource_entity)"),
+                Arguments.of("dome-op:validFor_startDateTime", "dome_lo.valid_for_start_date_time(helper.entity)",
+                        "dome_lo.valid_for_start_date_time(generic.resource_entity)"),
+                Arguments.of("dome-op:validFor_endDateTime", "dome_lo.valid_for_end_date_time(helper.entity)",
+                        "dome_lo.valid_for_end_date_time(generic.resource_entity)"))
+                .flatMap(arguments -> {
+                    Object[] row = arguments.get();
+                    return Stream.of(
+                            Arguments.of(row[0], EvaluationContext.HTTP, row[1], row[2]),
+                            Arguments.of(row[0], EvaluationContext.JSON, row[2], row[1]));
+                });
     }
 
     @ParameterizedTest(name = "{0}")
@@ -207,6 +265,14 @@ public class EvaluationContextMappingTest {
                 "odrl:source", "urn:asset",
                 "odrl:refinement", List.of(constraint)));
 
+        return wrapPermission(UID_KEY, permission);
+    }
+
+    private static Map<String, Object> createActionPolicy(String action) {
+        Map<String, Object> permission = new LinkedHashMap<>();
+        permission.put("odrl:assignee", ASSIGNEE_ID);
+        permission.put("odrl:action", Map.of("@id", action));
+        permission.put("odrl:target", TARGET_ID);
         return wrapPermission(UID_KEY, permission);
     }
 

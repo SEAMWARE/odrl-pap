@@ -1,0 +1,26 @@
+{
+  "payload": {
+    "action": "write",
+    "resource": {
+      "id": "urn:ngsi-ld:product-offering:42",
+      "type": "product-offering",
+      "entity": {
+        "id": "urn:ngsi-ld:product-offering:42",
+        "lifecycleStatus": "Launched",
+        "relatedParty": [
+          {
+            "id": "did:web:a.example.org",
+            "role": "Owner"
+          }
+        ],
+        "validFor": {
+          "startDateTime": "2019-01-01T00:00:00Z",
+          "endDateTime": "2099-12-31T23:59:59Z"
+        }
+      }
+    }
+  },
+  "subject": {
+    "identity": "did:web:a.example.org"
+  }
+}
