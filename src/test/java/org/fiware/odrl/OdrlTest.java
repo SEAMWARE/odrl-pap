@@ -380,7 +380,16 @@ public abstract class OdrlTest {
 				Arguments.of("target-resource-id.json", "read-named.json", true),
 				Arguments.of("action-constraint-only.json", "credential-de.json", true),
 				Arguments.of("action-constraint-only.json", "credential-fr.json", false),
-				Arguments.of("action-constraint-only.json", "read-named.json", false)
+				Arguments.of("action-constraint-only.json", "read-named.json", false),
+				// a missing subject makes the identity member of odrl:or false instead of the whole constraint undefined
+				Arguments.of("anonymous-read-or-named.json", "read-anonymous.json", true),
+				Arguments.of("anonymous-read-or-named.json", "use-named.json", true),
+				Arguments.of("anonymous-read-or-named.json", "use-anonymous.json", false),
+				Arguments.of("anonymous-read-or-named.json", "use-other.json", false),
+				// odrl:xone with a missing value is denied, even if its other member is true
+				Arguments.of("anonymous-read-xone-named.json", "read-anonymous.json", false),
+				Arguments.of("anonymous-read-xone-named.json", "use-named.json", true),
+				Arguments.of("anonymous-read-xone-named.json", "read-named.json", false)
 		);
 	}
 
