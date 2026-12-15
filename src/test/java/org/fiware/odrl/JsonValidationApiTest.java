@@ -20,6 +20,7 @@ import org.openapi.quarkus.opa_yaml.api.HealthApiApi;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +39,12 @@ public class JsonValidationApiTest extends OdrlTest {
     private static final String VALIDATE_PATH = "/validate";
     private static final String POLICY_KEY = "policy";
     private static final String JSON_INPUT_KEY = "jsonInput";
+    private static final String PAYLOAD_KEY = "payload";
+    private static final String SUBJECT_KEY = "subject";
+    private static final String TMF_ENTITY_ID = "urn:ngsi-ld:product-offering:42";
+    private static final String TMF_ENTITY_TYPE = "product-offering";
+    private static final String NAMED_IDENTITY = "did:web:a.example.org";
+    private static final List<String> CREDENTIAL_TYPES = List.of("VerifiableCredential", "UserCredential");
     private static final Duration OPA_POLL_INTERVAL = Duration.ofSeconds(1);
     private static final Duration OPA_READY_TIMEOUT = Duration.ofSeconds(30);
 
@@ -70,6 +77,22 @@ public class JsonValidationApiTest extends OdrlTest {
                 .body("allow", equalTo(expectedAllow));
     }
 
+    @ParameterizedTest(name = "{0}: {1} with a {2} credential, named={3} -> allow={4}")
+    @MethodSource("tmfAccessPolicyDecisions")
+    void testTmfAccessPolicy(String policy, String action, String country, boolean named, boolean expectedAllow)
+            throws IOException {
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        POLICY_KEY, readExample(policy),
+                        JSON_INPUT_KEY, tmfJsonInput(action, country, named)))
+                .when()
+                .post(VALIDATE_PATH)
+                .then()
+                .statusCode(HttpStatus.SC_OK)
+                .body("allow", equalTo(expectedAllow));
+    }
+
     @ParameterizedTest(name = "{0} is rejected, naming {2}")
     @MethodSource("unmappableJsonPolicies")
     void testUnmappablePolicyIsBadRequest(String policy, String jsonInput, String expectedReason) throws IOException {
@@ -88,6 +111,27 @@ public class JsonValidationApiTest extends OdrlTest {
         return Map.of(
                 POLICY_KEY, readExample(policy),
                 JSON_INPUT_KEY, readExample(jsonInput));
+    }
+
+    /**
+     * A {@code jsonInput} as the TMForum API sends it; an anonymous subject carries the credential but no identity.
+     */
+    private static Map<String, Object> tmfJsonInput(String action, String country, boolean named) {
+        Map<String, Object> payload = Map.of(
+                "action", action,
+                "resource", Map.of(
+                        "id", TMF_ENTITY_ID,
+                        "type", TMF_ENTITY_TYPE,
+                        "entity", Map.of("id", TMF_ENTITY_ID)));
+        Map<String, Object> credential = Map.of(
+                "type", CREDENTIAL_TYPES,
+                "credentialSubject", Map.of("country", country));
+        Map<String, Object> subject = new HashMap<>();
+        subject.put("claims", Map.of("verifiableCredential", credential));
+        if (named) {
+            subject.put("identity", NAMED_IDENTITY);
+        }
+        return Map.of(PAYLOAD_KEY, payload, SUBJECT_KEY, subject);
     }
 
     private Map<String, Object> readExample(String name) throws IOException {

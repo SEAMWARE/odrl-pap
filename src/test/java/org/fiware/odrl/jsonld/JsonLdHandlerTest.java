@@ -210,6 +210,7 @@ public class JsonLdHandlerTest {
                 Arguments.of("/examples/dome/6700/_6700-original.json", "/examples/dome/6700/_6700.json"),
                 Arguments.of("/examples/dome/6800/_6800-original.json", "/examples/dome/6800/_6800.json"),
                 Arguments.of("/examples/gaia-x/ovc-constraint-original.json", "/examples/gaia-x/ovc-constraint.json"),
+                Arguments.of("/examples/gaia-x/ovc-constraint-declared.json", "/examples/gaia-x/ovc-constraint.json"),
                 Arguments.of("/examples/odrl/3000/_3000-original.json", "/examples/odrl/3000/_3000.json")
         );
     }

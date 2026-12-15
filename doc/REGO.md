@@ -49,6 +49,46 @@ A top-level constraint with a missing value is always `false`, also for `odrl:ne
 The rego is generated when a policy is saved. Policies saved before this behaviour was introduced keep the old
 behaviour, where a missing value made the whole logical constraint `false`, until they are saved again.
 
+The same holds in the JSON evaluation context (`/validate` with `jsonInput`): a payload value, a subject value or a
+claim that the `jsonInput` does not contain is a missing value.
+
+## JSON evaluation context
+
+`POST /validate` with a `jsonInput` translates the policy for the JSON evaluation context, otherwise for the HTTP
+context. The input reaches OPA as `input.request.payload` and `input.request.subject`, and is read through the
+`generic` helpers of `utils/generic.rego` instead of the PEP-specific `helper`:
+
+| Helper | Value |
+| --- | --- |
+| `generic.payload` | `jsonInput.payload` |
+| `generic.subject` | `jsonInput.subject` |
+| `generic.identity` | `subject.identity`, compared by `odrl:assignee` |
+| `generic.target` | `payload.target`, else `payload.resource.id`, compared by `odrl:target` |
+| `generic.resource_entity` | `payload.resource.entity`, the TMF entity read by `tmf:lifecycleStatus` and the `dome-op:` entity operands |
+| `generic.decoded_token_payload` | `subject.claims` if it is an object, else the payload of the decoded `subject.token` (a `Bearer ` prefix is removed). The token is not verified. |
+| `generic.verifiable_credential` | `verifiableCredential`, else `vc`, of the decoded token payload; of an array, the first credential |
+| `generic.get_value(path)`, `generic.get_subject_value(path)` | value at a `$.a.b` path of the payload or the subject |
+
+A `mapping.json` entry selects its JSON-context rule with the optional `jsonRegoMethod`. Without it, `regoMethod` is
+used in both contexts. Both templates take the same number of `%s` parameters and share one `parameterPattern`, so a
+policy that maps in one context also maps in the other:
+
+```json
+"read": {
+  "regoPackage": "odrl.action as odrl_action",
+  "regoMethod": "odrl_action.is_read(helper.http_part)",
+  "jsonRegoMethod": "odrl_action.is_read_from_payload(generic.payload)"
+}
+```
+
+Every entry without a `jsonRegoMethod` that reads `helper` finds no HTTP request in the JSON context and evaluates to
+`false`. These are `ngsild:create`, `http:path`, `http:bodyValue`, `ngsi-ld:entityType`, `ngsi-ld:entityTypeGroup`,
+`dome-op:relatedParty` and `dome-op:owner`. In the JSON context, `odrl:target` and `odrl:assignee`
+are optional; in the HTTP context a permission without them is rejected with a `400`.
+
+In both contexts every permission becomes one `is_allowed` rule, so the permissions of a policy are alternatives.
+`default is_allowed := false` denies a request that no permission allows.
+
 ## dome
 
 | ODRL Class | ODRL Key | Rego-Method | Description |
@@ -142,7 +182,10 @@ behaviour, where a missing value made the whole logical constraint `false`, unti
 | generic | entity | entity | alias for the payload, for compatibility with existing mappings that use helper.entity |
 | generic | subject | subject | the subject/identity information from the input request |
 | generic | identity | identity | the identity of the requesting party, e.g. its did |
+| generic | resource_entity | resource_entity | the entity of the payload's resource, e.g. a TMForum entity |
 | generic | target | target | the payload's target field, else the id of the payload's resource (e.g. a TMForum entity) |
+| generic | decoded_token_payload | decoded_token_payload | the jwt claims of the subject: subject.claims if the caller already decoded them, else the decoded subject.token. |
+| generic | verifiable_credential | verifiable_credential | the verifiable credential of the subject's claims, read from verifiableCredential, else from vc. |
 | generic | get_value | # | extracts a value from the payload at a given dot-notation path (e.g., "$.my.field") |
 | generic | get_subject_value | get_subject_value(value_path) | extracts a value from the subject at a given dot-notation path |
 
@@ -192,4 +235,4 @@ behaviour, where a missing value made the whole logical constraint `false`, unti
 | operator | http:isInPath | default | check that left operand is in the path of the right operand |
 | leftOperand | http:path | path(http_part) | returns the currently requested path |
 | leftOperand | http:bodyValue | body_value(body, | retrieves the value of the body content at the given path. |
-| leftOperand | http:jwtValue | jwt_value(token_payload, | retrieves the value of the claim at the given path from the decoded jwt of the request. |
+| leftOperand | http:jwtValue | jwt_value(token_payload, | retrieves the value of the claim at the given path from the decoded jwt of the request. With `jsonInput`, the claims are `generic.decoded_token_payload`. |
