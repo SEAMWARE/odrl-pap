@@ -1,6 +1,7 @@
 {
   "@context": {
-    "odrl": "http://www.w3.org/ns/odrl/2/"
+    "odrl": "http://www.w3.org/ns/odrl/2/",
+    "ovc": "https://w3id.org/gaia-x/ovc/1/"
   },
   "@id": "urn:example:policy:tmf-access",
   "odrl:uid": "urn:example:policy:tmf-access",

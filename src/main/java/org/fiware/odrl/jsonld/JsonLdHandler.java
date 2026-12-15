@@ -86,6 +86,8 @@ public class JsonLdHandler {
     public String handleJsonLd(InputStream jsonLdInput,
                                List<Map<String, Object>> additionalContexts) throws JsonLdError {
         JsonLdOptions jsonLdOptions = new JsonLdOptions(documentLoader);
+        // Pre-declares the built-in prefixes, so a policy may use them with or without declaring them itself.
+        jsonLdOptions.setExpandContext(compactionContext.getContext());
         JsonReader jsonReader = Json.createReader(jsonLdInput);
 
         JsonObject originalJson = jsonReader.readObject();

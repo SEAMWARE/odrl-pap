@@ -81,8 +81,9 @@ policy that maps in one context also maps in the other:
 }
 ```
 
-Entries without a `jsonRegoMethod` that read `helper` (`ngsild:create`, `dome-op:relatedParty`, `dome-op:owner`) find
-no HTTP request in the JSON context and evaluate to `false`. In the JSON context, `odrl:target` and `odrl:assignee`
+Every entry without a `jsonRegoMethod` that reads `helper` finds no HTTP request in the JSON context and evaluates to
+`false`. These are `ngsild:create`, `http:path`, `http:bodyValue`, `ngsi-ld:entityType`, `ngsi-ld:entityTypeGroup`,
+`dome-op:relatedParty` and `dome-op:owner`. In the JSON context, `odrl:target` and `odrl:assignee`
 are optional; in the HTTP context a permission without them is rejected with a `400`.
 
 In both contexts every permission becomes one `is_allowed` rule, so the permissions of a policy are alternatives.

@@ -374,7 +374,8 @@ allows reading for every caller with a credential from `DE`, `AT` or `CH`, and a
 curl -X POST http://localhost:8081/validate -H 'Content-Type: application/json' -d '{
   "policy": {
     "@context": {
-      "odrl": "http://www.w3.org/ns/odrl/2/"
+      "odrl": "http://www.w3.org/ns/odrl/2/",
+      "ovc": "https://w3id.org/gaia-x/ovc/1/"
     },
     "@id": "urn:example:policy:tmf-access",
     "odrl:uid": "urn:example:policy:tmf-access",
@@ -438,14 +439,14 @@ How the JSON context reads the input:
 - `odrl:assignee` is compared with `subject.identity`. `odrl:target` is compared with `payload.target`, else with
   `payload.resource.id`. `tmf:*` and the `dome-op:` entity operands read `payload.resource.type` and
   `payload.resource.entity`.
-- `ovc:` is deliberately left out of the policy's `@context`. Compaction ignores the policy's own `@context` and uses
-  only the built-in context and the request's `additionalContexts`. A policy that declares
-  `"ovc": "https://w3id.org/gaia-x/ovc/1/"` therefore keeps the full IRIs and fails to map with `400`. An undeclared
-  `ovc:` stays `ovc:leftOperand`, which is the key in `mapping.json`.
+- In both contexts, the built-in prefixes (`odrl`, `dome-op`, `xsd`, `json`, `dspace`, `ovc`) may be declared in the
+  policy's `@context` or left out. Undeclared, they resolve to the built-in IRIs, e.g. `ovc` to
+  `https://w3id.org/gaia-x/ovc/1/`.
 - Target and assignee are optional. In HTTP mode they stay mandatory.
 - The permissions of a policy are alternatives: the request is allowed if one of them allows it, and denied if
   none does. This applies to both contexts.
-- `ngsild:create`, `dome-op:relatedParty` and `dome-op:owner` read the HTTP request, so in the JSON context a
+- Entries that read the HTTP request and have no `jsonRegoMethod` are `ngsild:create`, `http:path`, `http:bodyValue`,
+  `ngsi-ld:entityType`, `ngsi-ld:entityTypeGroup`, `dome-op:relatedParty` and `dome-op:owner`. In the JSON context a
   constraint or action using them is always `false`.
 - A policy that cannot be mapped is answered with a `400` that names the failing key.
 
