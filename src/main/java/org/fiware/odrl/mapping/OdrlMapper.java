@@ -281,11 +281,11 @@ public class OdrlMapper {
     private void mapTarget(String targetKey, Object theTarget) throws MappingException {
         NamespacedValue target = getNamespaced(targetKey);
 
-        try {
-            mapStringTarget(target, getStringOrByKey(theTarget, ID_KEY));
+        Optional<String> targetId = getTargetId(theTarget);
+        if (targetId.isPresent()) {
+            // outside the id lookup, so that a failure to map the id is reported instead of read as "it is a map"
+            mapStringTarget(target, targetId.get());
             return;
-        } catch (MappingException e) {
-            // no-op, it a map
         }
         Map<String, Object> targetMap = convertToMap(theTarget);
 
@@ -300,6 +300,14 @@ public class OdrlMapper {
             mapRefinementCollection(targetMap);
         } else {
             mappingResult.addFailure("%s is not a supported target.", type);
+        }
+    }
+
+    private Optional<String> getTargetId(Object theTarget) {
+        try {
+            return Optional.of(getStringOrByKey(theTarget, ID_KEY));
+        } catch (MappingException e) {
+            return Optional.empty();
         }
     }
 
