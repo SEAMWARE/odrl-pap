@@ -3,8 +3,9 @@
 ## Overview
 Make `POST /validate` with `jsonInput` (EvaluationContext.JSON) able to express the TMForum per-entity access
 policies. The mapper becomes evaluation-context-aware: a `mapping.json` entry can carry a JSON-mode rego method, so the
-existing `vc:`/`ovc:`/`odrl:`/`tmf:`/`dome-op:` vocabulary resolves against `input.request.{payload,subject}`
-(`ngsild:create` stays HTTP-only). The plan also
+existing `vc:`/`ovc:`/`odrl:`/`tmf:` vocabulary and the `dome-op:` actions, credential operands and entity operands
+(`relatedParty_role`, `validFor_*`) resolve against `input.request.{payload,subject}`. HTTP-only: `ngsild:create`, and
+`dome-op:relatedParty`/`owner`, which fetch the entity over HTTP from the request path. The plan also
 or-s permissions with a default deny, makes logical operands safe when a branch is undefined, makes target and assignee
 optional in JSON mode, and returns mapping failures as `400`.
 
@@ -239,17 +240,37 @@ with the standard `odrl:read`/`odrl:use` silently always denies.
     - `action.dome-op.create` → `dome_action.is_creation_from_payload(generic.payload)`.
   - `action.ngsild.create` stays HTTP-only: NGSI-LD requests go through the gateway, not `jsonInput`. Note this in its
     `description`.
+- DOME entity operands. In JSON mode they must read `generic.resource_entity` (the TMF entity), not `helper.entity`.
+  - `rego/dome/leftOperand.rego`:
+    - add `## dome-op:relatedParty_role` `related_party_roles(entity) := [rp.role | some rp in entity.relatedParty]`.
+      Do not reuse `related_party_role`: it calls `related_party(entity)`, which does an `http.send` on
+      `entity.host`/`entity.path`, so it never works on an entity. Leave it and its HTTP mapping unchanged here.
+    - make `valid_for_start_date_time` / `valid_for_end_date_time` read the TMF field `startDateTime`/`endDateTime`,
+      else the current `startDataTime`/`endDataTime` (`else` chain, so HTTP behaviour is kept).
+  - `mapping.json` `jsonRegoMethod`s, one parameter like their `regoMethod`:
+    - `leftOperand.dome-op.relatedParty_role` → `dome_lo.related_party_roles(generic.resource_entity)`. It returns
+      a list, so policies use `odrl:hasPart` (`rightOperand in leftOperand`; `isAnyOf` does not work on a list left
+      operand); say so in the `description`;
+    - `leftOperand.dome-op.validFor_startDateTime` → `dome_lo.valid_for_start_date_time(generic.resource_entity)`;
+    - `leftOperand.dome-op.validFor_endDateTime` → `dome_lo.valid_for_end_date_time(generic.resource_entity)`.
+  - `dome-op:relatedParty` and `dome-op:owner` stay HTTP-only, because they fetch the entity from the request path.
+    Note this in their `description`s.
 - Rego tests in `rego/tmf/`, `rego/odrl/action_test.rego` and `rego/dome/action_test.rego` for the new and changed
-  functions, parameterized over action strings (match, non-match, missing `action`).
-- Mapper unit test (parameterized): in JSON mode each action key above emits its `*_from_payload` method; in HTTP mode
-  the output is unchanged.
+  functions, parameterized over action strings (match, non-match, missing `action`). In
+  `rego/dome/leftOperand_test.rego`: `related_party_roles` with several parties and with none, and `validFor_*` with
+  the `DateTime` field, the legacy `DataTime` field, and neither.
+- Mapper unit test (parameterized): in JSON mode each action key and each dome entity operand above emits its
+  `jsonRegoMethod`; in HTTP mode the output is unchanged.
 - `JsonValidationApiTest`: `tmf:resource eq "product-offering"` and `tmf:lifecycleStatus eq "Launched"` against a
-  TMF payload; `odrl:read` allowed for `"action": "read"` and denied for `"write"`; `odrl:use` allowed for `"read"`.
+  TMF payload; `odrl:read` allowed for `"action": "read"` and denied for `"write"`; `odrl:use` allowed for `"read"`;
+  `dome-op:relatedParty_role` `odrl:hasPart` `"Owner"` and `dome-op:validFor_endDateTime` `odrl:gt` a past timestamp (in ns, the unit `valid_for_*` returns) against
+  a TMF entity.
 - Run the frontend checks again, because `mapping.json` changed.
 
 ### Step 9: End-to-end TMForum scenario and documentation
 - `JsonValidationApiTest`: the motivating policy, with fixtures in `examples/tmf-json/`. Two permissions, no target,
-  using the standard ODRL action IRIs so the same policy is portable to the gateway:
+  using the standard ODRL action IRIs. The action IRIs are portable to the gateway, but the policy as written is not:
+  HTTP mode still requires a target (Step 6), so do not assert gateway evaluation of this target-less policy.
   - `odrl:read`: credential country in `DE`/`AT`/`CH`;
   - `odrl:use`: same constraint plus `odrl:assignee` limited to one DID.
 
