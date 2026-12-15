@@ -15,13 +15,19 @@ import java.util.regex.Pattern;
  * {@code http_lo.body_value(helper.http_part.body, %s)}). Such a template must never be emitted as-is,
  * since the unresolved parameter would end up in the generated rego and break its compilation.</p>
  *
- * @param regoPackage the rego package to import, including its alias
- * @param regoMethod  the rego-method template, potentially containing format parameters
- * @param description a human-readable description, served via the mappings endpoint
+ * <p>A mapping may narrow the parameters it accepts via {@code parameterPattern}. The json-path based operands
+ * use it to reject anything that is not a dot-notation path, since such a value could never match a document and
+ * only ever reaches the generated rego as a literal.</p>
+ *
+ * @param regoPackage      the rego package to import, including its alias
+ * @param regoMethod       the rego-method template, potentially containing format parameters
+ * @param description      a human-readable description, served via the mappings endpoint
+ * @param parameterPattern a regular expression every parameter from the policy has to match, {@code null} if the
+ *                         mapping accepts any value
  * @author <a href="https://github.com/wistefan">Stefan Wiedemann</a>
  */
 @RegisterForReflection
-public record RegoMethod(String regoPackage, String regoMethod, String description) {
+public record RegoMethod(String regoPackage, String regoMethod, String description, String parameterPattern) {
 
     /**
      * Matches a single format specifier, e.g. {@code %s} or {@code %1$d}, as supported by
@@ -36,7 +42,11 @@ public record RegoMethod(String regoPackage, String regoMethod, String descripti
     private static final String ESCAPED_PERCENT = "%%";
 
     public RegoMethod(String regoPackage, String regoMethod) {
-        this(regoPackage, regoMethod, "");
+        this(regoPackage, regoMethod, "", null);
+    }
+
+    public RegoMethod(String regoPackage, String regoMethod, String description) {
+        this(regoPackage, regoMethod, description, null);
     }
 
     /**
@@ -65,5 +75,18 @@ public record RegoMethod(String regoPackage, String regoMethod, String descripti
     @JsonIgnore
     public boolean isParameterized() {
         return parameterCount() > 0;
+    }
+
+    /**
+     * Does the given parameter from the policy satisfy the pattern this mapping declares?
+     *
+     * @param parameter the value the policy provides for the format parameter
+     * @return true if the mapping does not declare a pattern or the parameter matches it
+     */
+    public boolean acceptsParameter(String parameter) {
+        if (parameterPattern == null || parameterPattern.isBlank()) {
+            return true;
+        }
+        return Pattern.matches(parameterPattern, parameter);
     }
 }

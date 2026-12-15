@@ -41,7 +41,8 @@ src/main/java/org/fiware/odrl/
     ServiceEntity.java    # JPA entity (serviceId, packageName, policies list)
     PolicyEntity.java     # Has optional ManyToOne link to ServiceEntity
   rego/
-    RegoMethod.java       # Record(regoPackage, regoMethod, description)
+    RegoMethod.java       # Record(regoPackage, regoMethod, description, parameterPattern)
+    RegoString.java       # quote(): renders policy values as escaped rego string literals
     MappingResult.java    # Generated rego output container
     DataResponse.java     # OPA response record
 src/main/resources/
@@ -108,7 +109,9 @@ Reserved service IDs: `policy`, `data`, `methods`. Reserved policy ID: `main`.
 - OpenAPI-first: Models are generated from `api/odrl.yaml` via quarkus-openapi-generator
 - PEP selection: `general.pep` config property selects which `rego/utils/*.rego` helper is loaded
 - Rego helpers use `package utils.helper` and are referenced in mapping.json as `helper.*`
-- mapping.json structure: `{ attribute: { namespace: { key: { regoPackage, regoMethod, description } } } }`
+- mapping.json structure: `{ attribute: { namespace: { key: { regoPackage, regoMethod, description, parameterPattern } } } }`
+- `%s` in `regoMethod` marks a parameter the policy has to provide as the value of the namespaced key, e.g. `"http:jwtValue": "$.realm_access.roles"`. The optional `parameterPattern` narrows the accepted values; the path-based operands use it to require a dot-notation json-path
+- Every policy-provided string reaching the generated rego goes through `RegoString.quote()`, never through plain concatenation, so it cannot close the rego string literal
 - JSON-LD pipeline: expand -> compact (using compaction-context.jsonld) before ODRL mapping
 - Test examples: each has a `_NNNN.json` (ODRL policy) and `NNNN.rego` (expected rego output)
 - Lombok `@Slf4j` for logging; `@ApplicationScoped` / `@RequestScoped` CDI scoping

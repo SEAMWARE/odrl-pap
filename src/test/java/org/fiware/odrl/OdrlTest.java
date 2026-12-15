@@ -84,6 +84,16 @@ public abstract class OdrlTest {
 		return http;
 	}
 
+	protected static final String JWT_TRUSTED_ISSUER = "https://trusted-issuer.org";
+	protected static final String JWT_TARGET_PATH = "/productOffering/urn:ngsi-ld:product-offering:62d4f929-d29d-4070-ae1f-9fe7dd1de5f6";
+
+	public static Stream<Arguments> jwtValueMissingClaimDecisions() {
+		return Stream.of(
+				Arguments.of("/examples/http/jwt-value-or.json", true),
+				Arguments.of("/examples/http/jwt-value-xone.json", false)
+		);
+	}
+
 	public static Stream<Arguments> validCombinations() throws JsonProcessingException {
 		return Stream.of(
 				Arguments.of(
