@@ -406,7 +406,7 @@ curl -X POST http://localhost:8081/validate -H 'Content-Type: application/json' 
       "action": "use",
       "resource": {
         "id": "urn:ngsi-ld:product-offering:42",
-        "type": "productOffering",
+        "type": "product-offering",
         "entity": {
           "id": "urn:ngsi-ld:product-offering:42",
           "lifecycleStatus": "Launched"

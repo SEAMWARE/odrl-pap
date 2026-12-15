@@ -42,7 +42,7 @@ public class JsonValidationApiTest extends OdrlTest {
     private static final String PAYLOAD_KEY = "payload";
     private static final String SUBJECT_KEY = "subject";
     private static final String TMF_ENTITY_ID = "urn:ngsi-ld:product-offering:42";
-    private static final String TMF_ENTITY_TYPE = "productOffering";
+    private static final String TMF_ENTITY_TYPE = "product-offering";
     private static final String NAMED_IDENTITY = "did:web:a.example.org";
     private static final List<String> CREDENTIAL_TYPES = List.of("VerifiableCredential", "UserCredential");
     private static final Duration OPA_POLL_INTERVAL = Duration.ofSeconds(1);
