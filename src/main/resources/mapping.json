@@ -387,7 +387,8 @@
       "assignee": {
         "description": "Is the incoming User-ID the same as the given ID.",
         "regoPackage": "odrl.assignee as odrl_assignee",
-        "regoMethod": "odrl_assignee.is_user(helper.issuer,%s)"
+        "regoMethod": "odrl_assignee.is_user(helper.issuer,%s)",
+        "jsonRegoMethod": "odrl_assignee.is_user(generic.identity,%s)"
       }
     },
     "vc": {
@@ -399,9 +400,9 @@
     },
     "json": {
       "assignee": {
-        "description": "Checks if the subject in the JSON payload matches the given ID.",
+        "description": "Checks that the identity of the subject in the JSON input is equal to the given ID.",
         "regoPackage": "odrl.assignee as odrl_assignee",
-        "regoMethod": "odrl_assignee.is_user(generic.subject,%s)"
+        "regoMethod": "odrl_assignee.is_user(generic.identity,%s)"
       },
       "any": {
         "description": "Allows access for any requesting user in a JSON evaluation context.",
@@ -415,29 +416,31 @@
       "uid": {
         "description": "Checks that the request target is equal to the given id.",
         "regoPackage": "odrl.target as odrl_target",
-        "regoMethod": "odrl_target.is_target(helper.target,%s)"
+        "regoMethod": "odrl_target.is_target(helper.target,%s)",
+        "jsonRegoMethod": "odrl_target.is_target(generic.target,%s)"
       },
       "target": {
         "description": "Checks that the request target is equal to the given id.",
         "regoPackage": "odrl.target as odrl_target",
-        "regoMethod": "odrl_target.is_target(helper.target,%s)"
+        "regoMethod": "odrl_target.is_target(helper.target,%s)",
+        "jsonRegoMethod": "odrl_target.is_target(generic.target,%s)"
       }
     },
     "json": {
       "uid": {
-        "description": "Checks that the target field in the JSON payload is equal to the given id.",
+        "description": "Checks that the payload's target field (or, if absent, its resource id) is equal to the given id.",
         "regoPackage": "odrl.target as odrl_target",
         "regoMethod": "odrl_target.is_target(generic.target,%s)"
       },
       "target": {
-        "description": "Checks that the target field in the JSON payload is equal to the given id.",
+        "description": "Checks that the payload's target field (or, if absent, its resource id) is equal to the given id.",
         "regoPackage": "odrl.target as odrl_target",
         "regoMethod": "odrl_target.is_target(generic.target,%s)"
       },
       "payloadTarget": {
-        "description": "Checks that a target extracted from a dot-notation path in the JSON payload is equal to the given id.",
+        "description": "Deprecated alias of json:target: checks that the payload's target field (or, if absent, its resource id) is equal to the given id.",
         "regoPackage": "odrl.target as odrl_target",
-        "regoMethod": "odrl_target.is_target(generic.get_value(%s),%s)"
+        "regoMethod": "odrl_target.is_target(generic.target,%s)"
       }
     }
   },
