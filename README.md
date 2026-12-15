@@ -348,8 +348,9 @@ Things to keep in mind:
   signature and does **not** check `exp` or `nbf`. The API gateway has to verify exactly this `Authorization` token
   on every route that such a policy covers. On a route without that verification, anyone can create a token with
   any claims, e.g. `"realm_access":{"roles":["admin"]}`.
-- Paths use the dot notation of `http:bodyValue` and `ovc:leftOperand` (`$.a.b.c`). Array indices are not supported.
-  A value that is not such a path, e.g. `$`, `$.a.` or `$.roles[0]`, is rejected with a `400` naming the operand.
+- Paths use the dot notation of `http:bodyValue` and `ovc:leftOperand` (`$.a.b.c`). A numeric segment addresses an
+  array element (`$.roles.0` is the first role) or an object key of that name. A value that is not such a path,
+  e.g. `$`, `$.a.` or `$.roles[0]`, is rejected with a `400` naming the operand.
 - If the request has no token or the claim does not exist, the constraint using it is `false`, whatever the operator.
   `odrl:neq` or `odrl:isNoneOf` do not allow access in that case. Inside `odrl:and`, `odrl:andSequence` or `odrl:or`,
   only that member is `false` and the other members are evaluated as usual. Inside `odrl:xone`, a missing value makes

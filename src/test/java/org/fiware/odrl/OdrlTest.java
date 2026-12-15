@@ -361,7 +361,18 @@ public abstract class OdrlTest {
 				Arguments.of("named-identity-read.json", "use-named.json", false),
 				Arguments.of("named-identity-use.json", "use-named.json", true),
 				Arguments.of("named-identity-use.json", "use-other.json", false),
-				Arguments.of("named-identity-use.json", "read-named.json", true)
+				Arguments.of("named-identity-use.json", "read-named.json", true),
+				Arguments.of("credential-country.json", "credential-de.json", true),
+				Arguments.of("credential-country.json", "credential-fr.json", false),
+				Arguments.of("credential-country.json", "read-named.json", false),
+				Arguments.of("credential-type.json", "credential-de.json", true),
+				Arguments.of("credential-type.json", "claims-reader.json", false),
+				Arguments.of("jwt-roles.json", "claims-reader.json", true),
+				Arguments.of("jwt-roles.json", "token-reader.json", true),
+				Arguments.of("jwt-roles.json", "claims-writer.json", false),
+				Arguments.of("jwt-roles.json", "read-named.json", false),
+				Arguments.of("jwt-roles-or-identity.json", "read-named.json", true),
+				Arguments.of("jwt-roles-or-identity.json", "claims-writer.json", false)
 		);
 	}
 

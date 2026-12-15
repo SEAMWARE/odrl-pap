@@ -1,0 +1,10 @@
+{
+  "payload": {
+    "action": "read",
+    "target": "urn:ngsi-ld:product-offering:42"
+  },
+  "subject": {
+    "identity": "did:web:b.example.org",
+    "token": "Bearer eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJzdWIiOiAiYWxpY2UiLCAicmVhbG1fYWNjZXNzIjogeyJyb2xlcyI6IFsicmVhZGVyIl19fQ.KV1NrRXVsl-EWTpiZO1wuw0ITkFKz9tdWjwTl4_zVPM"
+  }
+}

@@ -210,7 +210,8 @@
       "currentParty": {
         "description": "Returns the current party, e.g. the issuer of the provided credential.",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.current_party(helper.verifiable_credential)"
+        "regoMethod": "dome_lo.current_party(helper.verifiable_credential)",
+        "jsonRegoMethod": "dome_lo.current_party(generic.verifiable_credential)"
       }
     }
   },
@@ -228,9 +229,10 @@
         "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       },
       "jwtValue": {
-        "description": "Returns the value of the claim at the given json-path (e.g. $.realm_access.roles) from the bearer jwt of the http-request. The jwt is only decoded: neither its signature nor exp/nbf are checked, so the gateway has to verify it.",
+        "description": "Returns the value of the claim at the given json-path (e.g. $.realm_access.roles) from the bearer jwt of the http-request. The jwt is only decoded: neither its signature nor exp/nbf are checked, so the gateway has to verify it. With jsonInput, the claims are read from subject.claims, else from the decoded subject.token.",
         "regoPackage": "http.leftOperand as http_lo",
         "regoMethod": "http_lo.jwt_value(helper.decoded_token_payload, %s)",
+        "jsonRegoMethod": "http_lo.jwt_value(generic.decoded_token_payload, %s)",
         "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       }
     },
@@ -238,17 +240,20 @@
       "role": {
         "description": "Retrieves the role from a verifiable credential for the organization running the PAP. Role needs to be contained in the json as roles[{target:id, names:[role1,role2]}]",
         "regoPackage": "vc.leftOperand as vc_lo",
-        "regoMethod": "vc_lo.role(helper.verifiable_credential, helper.organization_did)"
+        "regoMethod": "vc_lo.role(helper.verifiable_credential, helper.organization_did)",
+        "jsonRegoMethod": "vc_lo.role(generic.verifiable_credential, generic.organization_did)"
       },
       "currentParty": {
         "description": "Returns the current party, e.g. the issuer of the provided credential.",
         "regoPackage": "vc.leftOperand as vc_lo",
-        "regoMethod": "vc_lo.current_party(helper.verifiable_credential)"
+        "regoMethod": "vc_lo.current_party(helper.verifiable_credential)",
+        "jsonRegoMethod": "vc_lo.current_party(generic.verifiable_credential)"
       },
       "type": {
         "description": "Returns the type of the provided credential.",
         "regoPackage": "vc.leftOperand as vc_lo",
-        "regoMethod": "vc_lo.types(helper.verifiable_credential)"
+        "regoMethod": "vc_lo.types(helper.verifiable_credential)",
+        "jsonRegoMethod": "vc_lo.types(generic.verifiable_credential)"
       }
     },
     "ngsi-ld": {
@@ -284,12 +289,14 @@
       "role": {
         "description": "Retrieves the role from a verifiable credential for the organization running the PAP. Role needs to be contained in the json as roles[{target:id, names:[role1,role2]}]",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.role(helper.verifiable_credential, helper.organization_did)"
+        "regoMethod": "dome_lo.role(helper.verifiable_credential, helper.organization_did)",
+        "jsonRegoMethod": "dome_lo.role(generic.verifiable_credential, generic.organization_did)"
       },
       "currentParty": {
         "description": "Returns the current party, e.g. the issuer of the provided credential.",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.current_party(helper.verifiable_credential)"
+        "regoMethod": "dome_lo.current_party(helper.verifiable_credential)",
+        "jsonRegoMethod": "dome_lo.current_party(generic.verifiable_credential)"
       },
       "relatedParty": {
         "description": "Returns the related party from the targeted TMForum Entity. Retrieves the entity from the request's target.",
@@ -334,6 +341,7 @@
         "description": "Retrieves the claim from the incoming Verifiable Credential by its Json-Path.",
         "regoPackage": "gaiax.leftOperand as gaia_x_lo",
         "regoMethod": "gaia_x_lo.getClaim(helper.verifiable_credential,%s)",
+        "jsonRegoMethod": "gaia_x_lo.getClaim(generic.verifiable_credential,%s)",
         "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       }
     },
@@ -443,7 +451,8 @@
       "credentialSubjectType": {
         "description": "Checks that the provided Verifiable Credentials subject type is equal to the provided one.",
         "regoPackage": "gaiax.constraint as gaia_x_constraint",
-        "regoMethod": "gaia_x_constraint.credentialSubjectType(helper.verifiable_credential,%s)"
+        "regoMethod": "gaia_x_constraint.credentialSubjectType(helper.verifiable_credential,%s)",
+        "jsonRegoMethod": "gaia_x_constraint.credentialSubjectType(generic.verifiable_credential,%s)"
       }
     }
   }

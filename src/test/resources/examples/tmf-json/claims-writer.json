@@ -1,0 +1,17 @@
+{
+  "payload": {
+    "action": "read",
+    "target": "urn:ngsi-ld:product-offering:42"
+  },
+  "subject": {
+    "identity": "did:web:b.example.org",
+    "claims": {
+      "sub": "bob",
+      "realm_access": {
+        "roles": [
+          "writer"
+        ]
+      }
+    }
+  }
+}
