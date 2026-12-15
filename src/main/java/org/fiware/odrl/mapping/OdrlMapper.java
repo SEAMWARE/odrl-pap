@@ -221,6 +221,8 @@ public class OdrlMapper {
 
     // for now, we only support assignee, target, action and constraints
     private void mapPermission(Map<String, Object> thePermission) throws MappingException {
+        // every permission is an alternative way to be allowed
+        mappingResult.startRuleGroup();
         if (thePermission.containsKey(TYPE_KEY) && !thePermission.get(TYPE_KEY).equals(TYPE_PERMISSION)) {
             mappingResult.addFailure("The object is not of a valid type odrl:Permission.");
         }
