@@ -349,6 +349,31 @@ public abstract class OdrlTest {
 		return jsonInput;
 	}
 
+	protected static final String TMF_JSON_EXAMPLES = "/examples/tmf-json/";
+
+	/**
+	 * Policy, {@code jsonInput} and expected decision for {@code POST /validate} in JSON evaluation mode.
+	 */
+	public static Stream<Arguments> jsonValidationDecisions() {
+		return Stream.of(
+				Arguments.of("named-identity-read.json", "read-named.json", true),
+				Arguments.of("named-identity-read.json", "read-other.json", false),
+				Arguments.of("named-identity-read.json", "use-named.json", false),
+				Arguments.of("named-identity-use.json", "use-named.json", true),
+				Arguments.of("named-identity-use.json", "use-other.json", false),
+				Arguments.of("named-identity-use.json", "read-named.json", true)
+		);
+	}
+
+	/**
+	 * Policy and {@code jsonInput} that cannot be mapped, with a fragment the {@code 400} error message has to contain.
+	 */
+	public static Stream<Arguments> unmappableJsonPolicies() {
+		return Stream.of(
+				Arguments.of("unmappable-action.json", "read-named.json", "json:teleport")
+		);
+	}
+
 	/**
 	 * Returns JSON example policy paths (for non-HTTP evaluation) suitable for
 	 * inclusion in parameterized test streams.

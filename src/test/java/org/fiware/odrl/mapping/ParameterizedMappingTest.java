@@ -45,6 +45,13 @@ class ParameterizedMappingTest {
     /** The format parameter that must never show up in generated rego. */
     private static final String UNRESOLVED_PARAMETER = "%s";
 
+    private static final String TEST_NAMESPACE = "test";
+    private static final String OVERDECLARED = "overdeclared";
+    private static final String OVERDECLARED_KEY = TEST_NAMESPACE + ":" + OVERDECLARED;
+    /** Declares one more format parameter than any attribute fills. */
+    private static final String OVERDECLARED_TEMPLATE = "test_overdeclared.f(%s, %s, %s)";
+    /** A target id, for string and {@code @id} targets. */
+    private static final String TARGET_ID = "urn:asset";
     private static final String BODY_VALUE = "http:bodyValue";
     private static final String BODY_VALUE_PATH = "$.numNodes.value";
     private static final String JWT_VALUE = "http:jwtValue";
@@ -372,6 +379,51 @@ class ParameterizedMappingTest {
         assertTrue(result.getFailureReasons().stream().anyMatch(reason -> reason.contains("test:parameterized")),
                 "The failure should name the action that misses the parameter, but was: "
                         + result.getFailureReasons());
+    }
+
+    /**
+     * Verifies that a template declaring more format parameters than the policy fills fails the mapping, naming the
+     * key, instead of escaping as an {@link java.util.IllegalFormatException}.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("overdeclaredTemplates")
+    void testOverdeclaredTemplateFailsTheMapping(OdrlAttribute attribute, Map<String, Object> policy) {
+        MappingConfiguration configuration = new MappingConfiguration();
+        configuration.deepMerge(mappingConfiguration);
+        RegoMap testMethods = new RegoMap();
+        testMethods.put(OVERDECLARED, new RegoMethod("test.overdeclared as test_overdeclared", OVERDECLARED_TEMPLATE));
+        configuration.get(attribute).put(TEST_NAMESPACE, testMethods);
+
+        MappingResult result = createMapper(configuration).mapOdrl(policy);
+
+        assertTrue(result.isFailed(), "An overdeclared template should fail the mapping.");
+        assertTrue(result.getFailureReasons().stream().anyMatch(reason -> reason.contains(OVERDECLARED_KEY)),
+                "The failure should name the key of the template, but was: " + result.getFailureReasons());
+    }
+
+    static Stream<Arguments> overdeclaredTemplates() {
+        return Stream.of(
+                Arguments.of(OdrlAttribute.LEFT_OPERAND, createPolicy(Map.of(OVERDECLARED_KEY, BODY_VALUE_PATH))),
+                Arguments.of(OdrlAttribute.OPERATOR,
+                        createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH), OVERDECLARED_KEY, "3")),
+                Arguments.of(OdrlAttribute.TARGET, createTargetPolicy(OVERDECLARED_KEY, TARGET_ID)),
+                Arguments.of(OdrlAttribute.TARGET, createTargetPolicy(OVERDECLARED_KEY, Map.of("@id", TARGET_ID))));
+    }
+
+    /**
+     * Creates a policy with a single permission whose target is given under the given key.
+     */
+    private static Map<String, Object> createTargetPolicy(String targetKey, Object target) {
+        Map<String, Object> permission = new LinkedHashMap<>();
+        permission.put("odrl:assignee", Map.of("@id", "vc:any"));
+        permission.put("odrl:action", Map.of("@id", "odrl:use"));
+        permission.put(targetKey, target);
+
+        Map<String, Object> policy = new LinkedHashMap<>();
+        policy.put("@type", "odrl:Policy");
+        policy.put("odrl:uid", "urn:test:policy:parameterized");
+        policy.put("odrl:permission", permission);
+        return policy;
     }
 
     /**

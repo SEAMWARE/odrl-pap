@@ -3,6 +3,7 @@ package org.fiware.odrl;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -64,6 +65,16 @@ public class ValidationResource implements UiApi {
      */
     private static final String IS_ALLOWED_PATH_TEMPLATE = "%s/is_allowed";
 
+    /**
+     * Message of the {@code 400} returned for a policy that cannot be mapped to rego.
+     */
+    private static final String MAPPING_FAILED_TEMPLATE = "Was not able to map the policy. Reason: %s";
+
+    /**
+     * Separates the failure reasons in {@link #MAPPING_FAILED_TEMPLATE}.
+     */
+    private static final String FAILURE_REASON_DELIMITER = "; ";
+
     @RestClient
     public PolicyApiApi opaPolicyApi;
 
@@ -103,6 +114,7 @@ public class ValidationResource implements UiApi {
             throw new UnsupportedOperationException("Policy validation is not enabled.");
         }
         String tempId = PolicyRepository.generatePolicyId();
+        boolean policyCreated = false;
         try {
             log.debug("Validation request: {}", objectMapper.writeValueAsString(validationRequest));
 
@@ -121,8 +133,8 @@ public class ValidationResource implements UiApi {
             MappingResult mappingResult = odrlMapper.mapOdrl(policyAsMap, evaluationContext);
             if (mappingResult.isFailed()) {
                 log.debug("The failed policy is: {}", validationRequest.getPolicy());
-                throw new IllegalArgumentException(
-                        String.format("Was not able to map the policy. Reason: %s", mappingResult.getFailureReasons()));
+                throw new IllegalArgumentException(String.format(MAPPING_FAILED_TEMPLATE,
+                        String.join(FAILURE_REASON_DELIMITER, mappingResult.getFailureReasons())));
             }
 
             Response creation = opaPolicyApi.putPolicyModule(tempId, mappingResult.getRego(tempId), false, false);
@@ -130,6 +142,7 @@ public class ValidationResource implements UiApi {
                 throw new IllegalArgumentException(
                         String.format("Cannot create policy. Reason: %s", creation.readEntity(String.class)));
             }
+            policyCreated = true;
 
             Map<String, Object> opaInput = buildOpaInput(evaluationContext, validationRequest);
             Response dataResponse = dataApiApi.getDocumentWithPath(
@@ -142,14 +155,20 @@ public class ValidationResource implements UiApi {
                 validationResponse.explanation(dataResponseObject.explanation());
             }
             return Response.ok(validationResponse).build();
+        } catch (IllegalArgumentException | WebApplicationException e) {
+            // rethrown unchanged, so that their exception mappers answer with the matching status
+            throw e;
         } catch (Exception e) {
             log.warn("Error", e);
             throw new RuntimeException(e);
         } finally {
-            Response deletionResponse = opaPolicyApi.deletePolicyModule(tempId, false);
-            if (deletionResponse.getStatus() != 200) {
-                log.warn("Was not able to delete the policy {}. Reason: {}",
-                        tempId, deletionResponse.readEntity(String.class));
+            // deleting a module OPA never received fails with a 404, which would replace the original error
+            if (policyCreated) {
+                Response deletionResponse = opaPolicyApi.deletePolicyModule(tempId, false);
+                if (deletionResponse.getStatus() != 200) {
+                    log.warn("Was not able to delete the policy {}. Reason: {}",
+                            tempId, deletionResponse.readEntity(String.class));
+                }
             }
         }
     }
