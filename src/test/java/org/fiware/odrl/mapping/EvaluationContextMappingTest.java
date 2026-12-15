@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,6 +37,11 @@ public class EvaluationContextMappingTest {
     private static final String DEFAULT_ONLY_OPERAND = "test:defaultOnly";
     private static final String PARAMETERIZED_OPERAND = "test:parameterized";
     private static final String PATH = "$.a.b";
+    private static final String ID_KEY = "@id";
+    private static final String UID_KEY = "odrl:uid";
+    private static final String POLICY_UID = "urn:test:policy:context";
+    private static final String TARGET_ID = "urn:test:target";
+    private static final String ASSIGNEE_ID = "did:web:test.example.org";
 
     private static final String HTTP_METHOD = "test_lo.http_value(helper.http_part)";
     private static final String JSON_METHOD = "test_lo.json_value(generic.payload)";
@@ -143,6 +149,49 @@ public class EvaluationContextMappingTest {
         assertFalse(json.contains("jsonRegoMethod"), "The field should be omitted: " + json);
     }
 
+    @ParameterizedTest(name = "{0}, policy {1}, target={2}, assignee={3} -> failed={4}")
+    @MethodSource("targetAndAssigneePresence")
+    @DisplayName("Target and assignee are mandatory in HTTP and optional in JSON.")
+    void requiresTargetAndAssigneeOnlyForHttp(EvaluationContext context, String policyIdKey, boolean hasTarget,
+                                              boolean hasAssignee, boolean expectFailure, String expectedTarget) {
+        Map<String, Object> permission = new LinkedHashMap<>();
+        permission.put("odrl:action", Map.of("@id", "odrl:use"));
+        if (hasTarget) {
+            permission.put("odrl:target", TARGET_ID);
+        }
+        if (hasAssignee) {
+            permission.put("odrl:assignee", ASSIGNEE_ID);
+        }
+
+        MappingResult result = createMapper().mapOdrl(wrapPermission(policyIdKey, permission), context);
+
+        assertEquals(expectFailure, result.isFailed(), "Unexpected failure state: " + result.getFailureReasons());
+        if (expectFailure) {
+            return;
+        }
+        String rego = result.getRego(TEST_PACKAGE_NAME);
+        assertEquals(hasAssignee, rego.contains(ASSIGNEE_ID), "Assignee rule presence is wrong: " + rego);
+        for (String targetId : List.of(TARGET_ID, POLICY_UID)) {
+            assertEquals(targetId.equals(expectedTarget), rego.contains(targetId),
+                    String.format("Target `%s` presence is wrong: %s", targetId, rego));
+        }
+    }
+
+    static Stream<Arguments> targetAndAssigneePresence() {
+        return Stream.of(
+                Arguments.of(EvaluationContext.HTTP, ID_KEY, true, true, false, TARGET_ID),
+                Arguments.of(EvaluationContext.HTTP, ID_KEY, false, true, true, null),
+                Arguments.of(EvaluationContext.HTTP, ID_KEY, true, false, true, null),
+                Arguments.of(EvaluationContext.HTTP, ID_KEY, false, false, true, null),
+                // legacy: HTTP reads a top-level odrl:uid as the target of permissions without one
+                Arguments.of(EvaluationContext.HTTP, UID_KEY, false, true, false, POLICY_UID),
+                Arguments.of(EvaluationContext.JSON, ID_KEY, true, true, false, TARGET_ID),
+                Arguments.of(EvaluationContext.JSON, ID_KEY, false, true, false, null),
+                Arguments.of(EvaluationContext.JSON, ID_KEY, true, false, false, TARGET_ID),
+                Arguments.of(EvaluationContext.JSON, ID_KEY, false, false, false, null),
+                Arguments.of(EvaluationContext.JSON, UID_KEY, false, false, false, null));
+    }
+
     private static Map<String, Object> createPolicy(Map<String, Object> leftOperandFragment) {
         Map<String, Object> constraint = new LinkedHashMap<>();
         constraint.put("@type", "odrl:Constraint");
@@ -158,9 +207,13 @@ public class EvaluationContextMappingTest {
                 "odrl:source", "urn:asset",
                 "odrl:refinement", List.of(constraint)));
 
+        return wrapPermission(UID_KEY, permission);
+    }
+
+    private static Map<String, Object> wrapPermission(String policyIdKey, Map<String, Object> permission) {
         Map<String, Object> policy = new LinkedHashMap<>();
         policy.put("@type", "odrl:Policy");
-        policy.put("odrl:uid", "urn:test:policy:context");
+        policy.put(policyIdKey, POLICY_UID);
         policy.put("odrl:permission", permission);
         return policy;
     }
