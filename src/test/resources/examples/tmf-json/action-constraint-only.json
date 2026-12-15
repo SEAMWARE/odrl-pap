@@ -1,0 +1,26 @@
+{
+  "@context": {
+    "odrl": "http://www.w3.org/ns/odrl/2/",
+    "json": "https://odrl-pap.io/json#"
+  },
+  "@id": "urn:example:policy:tmf-json-action-constraint-only",
+  "odrl:uid": "urn:example:policy:tmf-json-action-constraint-only",
+  "@type": "odrl:Policy",
+  "odrl:permission": {
+    "odrl:action": {
+      "@id": "json:read"
+    },
+    "odrl:constraint": {
+      "@type": "odrl:Constraint",
+      "ovc:leftOperand": "$.credentialSubject.country",
+      "odrl:operator": {
+        "@id": "odrl:isAnyOf"
+      },
+      "odrl:rightOperand": [
+        "DE",
+        "AT",
+        "CH"
+      ]
+    }
+  }
+}

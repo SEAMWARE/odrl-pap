@@ -377,7 +377,10 @@ public abstract class OdrlTest {
 				Arguments.of("assignee-identity.json", "read-other.json", false),
 				Arguments.of("target-resource-id.json", "resource-42.json", true),
 				Arguments.of("target-resource-id.json", "resource-43.json", false),
-				Arguments.of("target-resource-id.json", "read-named.json", true)
+				Arguments.of("target-resource-id.json", "read-named.json", true),
+				Arguments.of("action-constraint-only.json", "credential-de.json", true),
+				Arguments.of("action-constraint-only.json", "credential-fr.json", false),
+				Arguments.of("action-constraint-only.json", "read-named.json", false)
 		);
 	}
 

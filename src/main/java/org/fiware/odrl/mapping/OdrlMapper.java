@@ -205,7 +205,11 @@ public class OdrlMapper {
         Optional.ofNullable(thePolicy.get(ASSIGNER_KEY)).ifPresent(topLevelElements::setAssigner);
         findAttributeKey(thePolicy, OdrlAttribute.ASSIGNEE)
                 .ifPresent(key -> topLevelElements.setAssignee(key, thePolicy.get(key)));
-        findAttributeKey(thePolicy, OdrlAttribute.TARGET)
+        mappingConfiguration.getKeys(OdrlAttribute.TARGET).stream()
+                .filter(thePolicy::containsKey)
+                // the policy's own uid is not a target; HTTP keeps reading it as one for backwards compatibility
+                .filter(key -> evaluationContext == EvaluationContext.HTTP || !ODRL_UID_KEY.equals(key))
+                .findFirst()
                 .ifPresent(key -> topLevelElements.setTarget(key, thePolicy.get(key)));
     }
 
@@ -226,7 +230,10 @@ public class OdrlMapper {
         }
     }
 
-    // for now, we only support assignee, target, action and constraints
+    /**
+     * Maps assignee, target, action and constraints of one permission. In {@link EvaluationContext#JSON}, target and
+     * assignee are optional and default to "the entity under evaluation" and "any subject".
+     */
     private void mapPermission(Map<String, Object> thePermission) throws MappingException {
         // every permission is an alternative way to be allowed
         mappingResult.startRuleGroup();
@@ -236,12 +243,16 @@ public class OdrlMapper {
         if (!thePermission.containsKey(ACTION_KEY)) {
             mappingResult.addFailure("The permission does not contain an action.");
         }
+        // HTTP keeps them mandatory, so that a mistyped key cannot silently widen a gateway policy
+        boolean targetAndAssigneeRequired = evaluationContext == EvaluationContext.HTTP;
         Optional<String> targetKey = findAttributeKey(thePermission, OdrlAttribute.TARGET);
-        if (targetKey.isEmpty() && topLevelElements.getTarget().isEmpty()) {
+        boolean hasTarget = targetKey.isPresent() || topLevelElements.getTarget().isPresent();
+        if (!hasTarget && targetAndAssigneeRequired) {
             mappingResult.addFailure("The permission does not contain a target.");
         }
         Optional<String> assigneeKey = findAttributeKey(thePermission, OdrlAttribute.ASSIGNEE);
-        if (assigneeKey.isEmpty() && topLevelElements.getAssignee().isEmpty()) {
+        boolean hasAssignee = assigneeKey.isPresent() || topLevelElements.getAssignee().isPresent();
+        if (!hasAssignee && targetAndAssigneeRequired) {
             mappingResult.addFailure("The permission does not contain an assignee.");
         }
 
@@ -254,13 +265,17 @@ public class OdrlMapper {
 
         mapAction(thePermission.get(ACTION_KEY));
 
-        String resolvedAssigneeKey = assigneeKey.orElseGet(() -> topLevelElements.getAssigneeKey().orElseThrow());
-        Object assigneeValue = assigneeKey.map(thePermission::get).orElseGet(() -> topLevelElements.getAssignee().orElseThrow());
-        mapAssignee(resolvedAssigneeKey, assigneeValue);
+        if (hasAssignee) {
+            String resolvedAssigneeKey = assigneeKey.orElseGet(() -> topLevelElements.getAssigneeKey().orElseThrow());
+            Object assigneeValue = assigneeKey.map(thePermission::get).orElseGet(() -> topLevelElements.getAssignee().orElseThrow());
+            mapAssignee(resolvedAssigneeKey, assigneeValue);
+        }
 
-        String resolvedTargetKey = targetKey.orElseGet(() -> topLevelElements.getTargetKey().orElseThrow());
-        Object targetValue = targetKey.map(thePermission::get).orElseGet(() -> topLevelElements.getTarget().orElseThrow());
-        mapTarget(resolvedTargetKey, targetValue);
+        if (hasTarget) {
+            String resolvedTargetKey = targetKey.orElseGet(() -> topLevelElements.getTargetKey().orElseThrow());
+            Object targetValue = targetKey.map(thePermission::get).orElseGet(() -> topLevelElements.getTarget().orElseThrow());
+            mapTarget(resolvedTargetKey, targetValue);
+        }
 
         for (Map.Entry<String, Object> entry : thePermission.entrySet()) {
             boolean isConstraint = constraintMapper.isConstraint(entry.getKey());

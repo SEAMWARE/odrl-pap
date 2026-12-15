@@ -684,6 +684,9 @@ components:
         request evaluation) or `jsonInput` (for arbitrary JSON payload
         evaluation). The two are mutually exclusive — supply one or the other.
         `jsonInput` selects JSON evaluation; otherwise `testRequest` is used.
+        In JSON evaluation, a permission's target and assignee are optional:
+        without a target it applies to the entity in the `payload`, without an
+        assignee to any `subject`. In HTTP evaluation both stay mandatory.
         Optionally, supply `additionalContexts` to override how URIs are
         compacted (e.g., compact `odrl:use` to `mcp:use` instead).
       properties:
