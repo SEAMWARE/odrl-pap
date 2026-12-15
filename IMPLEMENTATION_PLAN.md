@@ -131,9 +131,13 @@ Fixes ticket item 1.
   - `constraint.ovc.credentialSubjectType`;
   - any other entry referencing `helper.verifiable_credential` (grep).
 - `json:subjectValue` / `json:payloadValue` (`rego/json/leftOperand.rego`, `generic.get_value`,
-  `generic.get_subject_value`): convert path segments that are non-negative integers with `to_number`, so that
-  `$.claims.vc.0.credentialSubject.country` addresses array elements. Factor the shared key-array building into one
-  function in `generic.rego` if practical. Add rego tests (`rego/json/leftOperand_test.rego`).
+  `generic.get_subject_value`): make `$.claims.vc.0.credentialSubject.country` address array elements by comparing
+  the walked path as strings, not by converting `key_array`:
+  `[sprintf("%v", [p]) | some p in walked_tuple[0]] == key_array`. Do not turn digit segments into numbers: that
+  would break paths through objects with numeric-string keys (`$.codes.0` on `{"codes": {"0": …}}`), which match
+  today. Factor the shared walk into one function in `generic.rego` if practical. Add rego tests
+  (`rego/json/leftOperand_test.rego`, `rego/utils/generic_test.rego`): array index, numeric-string object key, plain
+  path, missing path.
 - Tests:
   - mapper unit tests: JSON mode emits `generic.verifiable_credential` for each entry above, HTTP mode is unchanged
     (parameterized);
@@ -147,7 +151,9 @@ Fixes ticket item 1.
 Fixes ticket items 2 and 3.
 - `generic.rego`:
   - add `identity := subject.identity`;
-  - change `target` to `payload.resource.id`, else `payload.target` (`else` chain).
+  - change `target` to `payload.target`, else `payload.resource.id` (`else` chain). `payload.target` stays first, so
+    existing payloads that carry both fields keep matching on `target`; TMF payloads without `target` resolve to the
+    resource id.
 - `mapping.json`:
   - `assignee.json.assignee` → `odrl_assignee.is_user(generic.identity,%s)`;
   - `assignee.odrl.assignee`: add `jsonRegoMethod` `odrl_assignee.is_user(generic.identity,%s)`;
@@ -156,16 +162,17 @@ Fixes ticket items 2 and 3.
     `odrl_target.is_target(generic.target,%s)`, one parameter (fixes the arity bug). Real path semantics are not
     possible here, because a string target carries a single value (the id) and has no slot for a path. Path-based
     matching stays available as a constraint (`json:payloadValue`). Change its `description` to
-    "Deprecated alias of json:target: checks that the payload's resource id (or target field) is equal to the given
-    id." The key stays, because the frontend uses it (`src/utils/target.ts`, `PolicyBuilder.target.test.tsx`).
-  - Update the `target.json.target` description to mention `resource.id` first, then `target`.
+    "Deprecated alias of json:target: checks that the payload's target field (or, if absent, its resource id) is
+    equal to the given id." The key stays, because the frontend uses it (`src/utils/target.ts`, `PolicyBuilder.target.test.tsx`).
+  - Update the `target.json.target` description to mention `target` first, then `resource.id` as the fallback.
 - `OdrlMapper#mapStringTarget` / `mapStringAssignee`: these now use the Step 3 format helper, so a template whose
   arity does not match fails as a mapping failure.
 - Update `frontend/docs/policy-shapes.md`: the `json:payloadTarget` row (new template, marked as a deprecated alias of
   `json:target`), and remove the note on line ~63 about the arity bug.
 - Tests:
   - `GenericJsonValidationTest` target and assignee parameterized sources;
-  - rego tests for `generic.identity` / `generic.target`;
+  - rego tests for `generic.identity` / `generic.target`: `target` only, `resource.id` only, both (resolves to
+    `target`), neither (undefined);
   - `JsonValidationApiTest`: `odrl:assignee: "did:web:a.example.org"` is allowed for that identity and denied for
     another; `odrl:target: "urn:ngsi-ld:product-offering:42"` matches `$.resource.id` and is denied for another id.
 
@@ -274,8 +281,14 @@ with the standard `odrl:read`/`odrl:use` silently always denies.
   - `odrl:read`: credential country in `DE`/`AT`/`CH`;
   - `odrl:use`: same constraint plus `odrl:assignee` limited to one DID.
 
-  Assert across payload action `read`/`write` × DE/FR × named/anonymous. Add one variant of the policy using the
-  `json:read`/`json:use` actions and assert it gives the same results for the `read` cases.
+  Assert across payload action `read`/`use` × DE/FR × named/anonymous, the two actions the TMForum API sends:
+  - `read`: DE allowed for named and anonymous; FR denied for both;
+  - `use`: DE+named allowed; DE+anonymous, FR+named and FR+anonymous denied (`odrl:read` does not match `use`, so
+    only the `odrl:use` permission can allow it).
+
+  Add one negative-action row, payload action `write` with DE+named and DE+anonymous: named is allowed and anonymous
+  denied, because `odrl:use` matches any action (`json_action.is_use`). Add one variant of the policy using the
+  `json:read`/`json:use` actions and assert it gives the same results for all `read` and `use` rows.
 - Docs:
   - `doc/REGO.md`: JSON evaluation context, the `generic.*` accessors, the `jsonRegoMethod` override, permissions
     being or-ed, and undefined-safe logical operands;
