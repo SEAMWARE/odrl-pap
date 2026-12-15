@@ -12,7 +12,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,42 @@ class ParameterizedMappingTest {
     /** The format parameter that must never show up in generated rego. */
     private static final String UNRESOLVED_PARAMETER = "%s";
 
+    private static final String BODY_VALUE = "http:bodyValue";
+    private static final String BODY_VALUE_PATH = "$.numNodes.value";
+    private static final String JWT_VALUE = "http:jwtValue";
+    private static final String JWT_SUB_PATH = "$.sub";
+    private static final String JWT_ROLES_PATH = "$.realm_access.roles";
+    private static final String JWT_VALUE_TEMPLATE = "http_lo.jwt_value(helper.decoded_token_payload, \"%s\")";
+    private static final String SUBJECT = "alice";
+    private static final String OTHER_SUBJECT = "bob";
+    private static final String ROLE = "admin";
+    /** The policy used as {@code http:jwtValue} example in the README. */
+    private static final String JWT_VALUE_EXAMPLE = "/examples/http/jwt-value.json";
+
+    /** Rego appended to a value, to be compiled as rego if the value is not escaped. */
+    private static final String INJECTION_SUFFIX = "\") or true or odrl_operator.eq_operator(\"a\",\"a";
+
+    /** {@link #INJECTION_SUFFIX} as it has to appear in the generated rego. */
+    private static final String ESCAPED_INJECTION_SUFFIX =
+            "\\\") or true or odrl_operator.eq_operator(\\\"a\\\",\\\"a";
+
+    /** A path that closes the rego string literal and appends rego of its own. */
+    private static final String INJECTING_PATH = JWT_SUB_PATH + INJECTION_SUFFIX;
+
+    private static final String CREDENTIAL_VALUE = "ovc:leftOperand";
+    private static final String PAYLOAD_VALUE = "json:payloadValue";
+    private static final String SUBJECT_VALUE = "json:subjectValue";
+
+    /** The operands that take a json-path as their parameter. */
+    private static final List<String> PATH_OPERANDS =
+            List.of(BODY_VALUE, JWT_VALUE, CREDENTIAL_VALUE, PAYLOAD_VALUE, SUBJECT_VALUE);
+
+    /** A path into a verifiable credential, with the namespaced keys such a credential uses. */
+    private static final String CREDENTIAL_PATH = "$.credentialSubject.gx:legalAddress.gx:countrySubdivisionCode";
+
+    /** A path addressing a json-ld value object. */
+    private static final String VALUE_OBJECT_PATH = "$.a.@value";
+
     private static MappingConfiguration mappingConfiguration;
 
     @BeforeAll
@@ -58,10 +96,11 @@ class ParameterizedMappingTest {
      * Verifies that a parameterized leftOperand is only accepted if the policy provides the parameter,
      * and that the parameter is substituted into the generated rego.
      */
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{1}: {0}")
     @MethodSource("leftOperands")
     @DisplayName("A parameterized leftOperand should either be resolved or fail the mapping")
     void testParameterizedLeftOperand(String description,
+                                      String operand,
                                       Map<String, Object> leftOperandFragment,
                                       String expectedRegoFragment) {
         MappingResult result = createMapper().mapOdrl(createPolicy(leftOperandFragment));
@@ -69,7 +108,7 @@ class ParameterizedMappingTest {
         if (expectedRegoFragment == null) {
             assertTrue(result.isFailed(),
                     "A leftOperand without the required parameter should fail the mapping.");
-            assertTrue(result.getFailureReasons().stream().anyMatch(reason -> reason.contains("http:bodyValue")),
+            assertTrue(result.getFailureReasons().stream().anyMatch(reason -> reason.contains(operand)),
                     "The failure should name the operand that misses the parameter, but was: "
                             + result.getFailureReasons());
         } else {
@@ -84,24 +123,203 @@ class ParameterizedMappingTest {
     }
 
     /**
-     * Provides the supported and unsupported spellings of the parameterized {@code http:bodyValue} operand.
+     * Provides the supported and unsupported spellings of the parameterized operands.
      */
     static Stream<Arguments> leftOperands() {
-        String resolved = "http_lo.body_value(helper.http_part.body, \"$.numNodes.value\")";
+        return Stream.of(
+                        parameterizedLeftOperandCases(BODY_VALUE, BODY_VALUE_PATH,
+                                "http_lo.body_value(helper.http_part.body, \"$.numNodes.value\")"),
+                        parameterizedLeftOperandCases(JWT_VALUE, JWT_ROLES_PATH, jwtValueOf(JWT_ROLES_PATH)))
+                .flatMap(cases -> cases);
+    }
+
+    private static Stream<Arguments> parameterizedLeftOperandCases(String operand, String path, String resolved) {
         return Stream.of(
                 Arguments.of("the operand key carries the parameter as a plain value",
-                        Map.of("http:bodyValue", "$.numNodes.value"),
-                        resolved),
+                        operand, Map.of(operand, path), resolved),
                 Arguments.of("the operand key carries the parameter as a value object",
-                        Map.of("http:bodyValue", Map.of("@value", "$.numNodes.value")),
-                        resolved),
+                        operand, Map.of(operand, Map.of("@value", path)), resolved),
                 Arguments.of("odrl:leftOperand references the operand by id, without a parameter",
-                        Map.of("odrl:leftOperand", Map.of("@id", "http:bodyValue")),
-                        null),
+                        operand, Map.of("odrl:leftOperand", Map.of("@id", operand)), null),
                 Arguments.of("odrl:leftOperand references the operand by name, without a parameter",
-                        Map.of("odrl:leftOperand", "http:bodyValue"),
-                        null)
+                        operand, Map.of("odrl:leftOperand", operand), null)
         );
+    }
+
+    /**
+     * Verifies that {@code http:jwtValue} is resolved in every constraint position - permission constraint,
+     * logical constraint and target/assignee refinement - and that members of a logical constraint are wrapped,
+     * so that a missing claim counts as a false member instead of making the whole logical constraint undefined.
+     * Inside {@code odrl:xone} nothing is wrapped, so a missing claim keeps denying there.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("jwtValuePositions")
+    @DisplayName("http:jwtValue should be resolved in every constraint position")
+    void testJwtValueInConstraintPositions(String description,
+                                           Map<String, Object> policy,
+                                           List<String> expectedRegoFragments) {
+        MappingResult result = createMapper().mapOdrl(policy);
+
+        assertFalse(result.isFailed(), "The mapping should not fail: " + result.getFailureReasons());
+        String rego = result.getRego(TEST_PACKAGE_NAME);
+        expectedRegoFragments.forEach(fragment -> assertTrue(rego.contains(fragment),
+                String.format("The rego should contain `%s`, but was: %s", fragment, rego)));
+        assertFalse(rego.contains(UNRESOLVED_PARAMETER),
+                "The generated rego should not contain an unresolved parameter: " + rego);
+    }
+
+    /**
+     * Policies with {@code http:jwtValue} in each constraint position, with the rego fragments they must produce.
+     */
+    static Stream<Arguments> jwtValuePositions() {
+        String subEq = String.format("odrl_operator.eq_operator(%s,\"%s\")", jwtValueOf(JWT_SUB_PATH), SUBJECT);
+        String subIsAnyOf = String.format("odrl_operator.is_any_of_operator(%s,[\"%s\", \"%s\"])",
+                jwtValueOf(JWT_SUB_PATH), SUBJECT, OTHER_SUBJECT);
+        String rolesHasPart = String.format("odrl_operator.has_part_operator(%s,\"%s\")",
+                jwtValueOf(JWT_ROLES_PATH), ROLE);
+
+        Map<String, Object> eqConstraint = jwtConstraint(JWT_SUB_PATH, "odrl:eq", SUBJECT);
+        Map<String, Object> isAnyOfConstraint = jwtConstraint(JWT_SUB_PATH, "odrl:isAnyOf", List.of(SUBJECT, OTHER_SUBJECT));
+        Map<String, Object> hasPartConstraint = jwtConstraint(JWT_ROLES_PATH, "odrl:hasPart", ROLE);
+
+        return Stream.of(
+                Arguments.of("permission constraint with odrl:eq",
+                        withPermissionConstraint(eqConstraint), List.of(subEq)),
+                Arguments.of("permission constraint with odrl:isAnyOf",
+                        withPermissionConstraint(isAnyOfConstraint), List.of(subIsAnyOf)),
+                Arguments.of("permission constraint with odrl:hasPart",
+                        withPermissionConstraint(hasPartConstraint), List.of(rolesHasPart)),
+                Arguments.of("odrl:or logical constraint",
+                        withPermissionConstraint(logicalConstraint("odrl:or", eqConstraint, hasPartConstraint)),
+                        List.of("odrl_operand.or_operand(", logicalMember(subEq), logicalMember(rolesHasPart))),
+                Arguments.of("odrl:and logical constraint",
+                        withPermissionConstraint(logicalConstraint("odrl:and", isAnyOfConstraint, hasPartConstraint)),
+                        List.of("odrl_operand.and_operand(", logicalMember(subIsAnyOf), logicalMember(rolesHasPart))),
+                Arguments.of("odrl:andSequence logical constraint",
+                        withPermissionConstraint(logicalConstraint("odrl:andSequence", eqConstraint, hasPartConstraint)),
+                        List.of("odrl_operand.and_sequence_operand(", logicalMember(subEq), logicalMember(rolesHasPart))),
+                Arguments.of("odrl:xone logical constraint, members not wrapped",
+                        withPermissionConstraint(logicalConstraint("odrl:xone", eqConstraint, hasPartConstraint)),
+                        List.of(String.format("odrl_operand.only_one_operand([%s,%s])", subEq, rolesHasPart))),
+                Arguments.of("odrl:or inside odrl:xone, members not wrapped",
+                        withPermissionConstraint(logicalConstraint("odrl:xone",
+                                logicalConstraint("odrl:or", eqConstraint, hasPartConstraint), isAnyOfConstraint)),
+                        List.of(String.format("odrl_operand.only_one_operand([odrl_operand.or_operand([%s,%s]),%s])",
+                                subEq, rolesHasPart, subIsAnyOf))),
+                Arguments.of("odrl:or inside a target refinement",
+                        withTargetRefinement(logicalConstraint("odrl:or", eqConstraint, hasPartConstraint)),
+                        List.of(logicalMember(String.format("odrl_operand.or_operand([%s,%s])",
+                                logicalMember(subEq), logicalMember(rolesHasPart))))),
+                Arguments.of("target refinement with odrl:eq",
+                        createPolicy(jwtLeftOperand(JWT_SUB_PATH), "odrl:eq", SUBJECT), List.of(subEq)),
+                Arguments.of("target refinement with odrl:isAnyOf",
+                        createPolicy(jwtLeftOperand(JWT_SUB_PATH), "odrl:isAnyOf", List.of(SUBJECT, OTHER_SUBJECT)),
+                        List.of(subIsAnyOf)),
+                Arguments.of("assignee refinement with odrl:hasPart",
+                        withAssigneeRefinement(hasPartConstraint), List.of(rolesHasPart)),
+                Arguments.of("README example " + JWT_VALUE_EXAMPLE,
+                        loadExample(JWT_VALUE_EXAMPLE), List.of(rolesHasPart))
+        );
+    }
+
+    /**
+     * Verifies that a path-based leftOperand rejects a parameter that is not a dot-notation json-path, instead of
+     * splicing it into the generated rego. Without that guard a path containing a quote closes the rego string
+     * literal and the rest of the parameter is compiled as rego, which would let the author of a single policy add
+     * arbitrary rules to the bundle served to every policy-enforcement-point.
+     */
+    @ParameterizedTest(name = "{0} should be rejected for {1}")
+    @MethodSource("invalidPaths")
+    @DisplayName("A path-based leftOperand should reject a parameter that is not a json-path")
+    void testInvalidPathIsRejected(String description, String operand, String path) {
+        MappingResult result = createMapper().mapOdrl(createPolicy(Map.of(operand, path)));
+
+        assertTrue(result.isFailed(), "An invalid json-path should fail the mapping.");
+        assertTrue(result.getFailureReasons().stream().anyMatch(reason -> reason.contains(operand)),
+                "The failure should name the operand with the invalid path, but was: " + result.getFailureReasons());
+    }
+
+    /**
+     * Provides the parameters that no path-based operand may accept, for every one of them.
+     */
+    static Stream<Arguments> invalidPaths() {
+        Map<String, String> invalidPaths = new LinkedHashMap<>();
+        invalidPaths.put("a path that closes the rego string literal", INJECTING_PATH);
+        invalidPaths.put("a path containing a backslash", "$.sub\\");
+        invalidPaths.put("a path containing a newline", "$.sub\nallow := true");
+        invalidPaths.put("a path without any segment", "$");
+        invalidPaths.put("a path with a trailing dot", "$.sub.");
+        invalidPaths.put("a path with an empty segment", "$..sub");
+        invalidPaths.put("a path without the root", "sub");
+        invalidPaths.put("a path in bracket notation", "$.roles[0]");
+        return PATH_OPERANDS.stream()
+                .flatMap(operand -> invalidPaths.entrySet().stream()
+                        .map(entry -> Arguments.of(entry.getKey(), operand, entry.getValue())));
+    }
+
+    /**
+     * Verifies that a valid json-path keeps being accepted for every path-based operand, so the guard does not
+     * reject the paths that policies actually use - including the namespaced keys of a verifiable credential.
+     */
+    @ParameterizedTest(name = "{1} should accept {0}")
+    @MethodSource("validPaths")
+    @DisplayName("A path-based leftOperand should accept a dot-notation json-path")
+    void testValidPathIsAccepted(String path, String operand) {
+        MappingResult result = createMapper().mapOdrl(createPolicy(Map.of(operand, path)));
+
+        assertFalse(result.isFailed(), "A valid json-path should not fail the mapping: " + result.getFailureReasons());
+        String rego = result.getRego(TEST_PACKAGE_NAME);
+        assertTrue(rego.contains(String.format("\"%s\"", path)),
+                String.format("The rego should contain the path `%s`, but was: %s", path, rego));
+    }
+
+    static Stream<Arguments> validPaths() {
+        List<String> paths = List.of(JWT_SUB_PATH, JWT_ROLES_PATH, BODY_VALUE_PATH, CREDENTIAL_PATH,
+                VALUE_OBJECT_PATH);
+        return PATH_OPERANDS.stream().flatMap(operand -> paths.stream().map(path -> Arguments.of(path, operand)));
+    }
+
+    /**
+     * Verifies that a value which is not narrowed by a pattern - here a right operand and a target-id - is escaped
+     * instead of being able to terminate the rego string literal it is rendered into.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("escapedValues")
+    @DisplayName("A value without a parameter pattern should be escaped")
+    void testValueIsEscaped(String description, Map<String, Object> policy, String expectedRegoFragment) {
+        MappingResult result = createMapper().mapOdrl(policy);
+
+        assertFalse(result.isFailed(), "The mapping should not fail: " + result.getFailureReasons());
+        String rego = result.getRego(TEST_PACKAGE_NAME);
+        assertTrue(rego.contains(expectedRegoFragment),
+                String.format("The rego should contain `%s`, but was: %s", expectedRegoFragment, rego));
+        assertFalse(rego.contains(String.format("\"%s\"", INJECTION_SUFFIX)),
+                "The injected rego should not appear unescaped: " + rego);
+    }
+
+    static Stream<Arguments> escapedValues() {
+        String injectingValue = SUBJECT + INJECTION_SUFFIX;
+        String escapedValue = SUBJECT + ESCAPED_INJECTION_SUFFIX;
+        return Stream.of(
+                Arguments.of("a right operand",
+                        createPolicy(jwtLeftOperand(JWT_SUB_PATH), "odrl:eq", injectingValue),
+                        String.format("odrl_operator.eq_operator(%s,\"%s\")", jwtValueOf(JWT_SUB_PATH), escapedValue)),
+                Arguments.of("a right operand in a list",
+                        createPolicy(jwtLeftOperand(JWT_SUB_PATH), "odrl:isAnyOf", List.of(injectingValue)),
+                        String.format("odrl_operator.is_any_of_operator(%s,[\"%s\"])",
+                                jwtValueOf(JWT_SUB_PATH), escapedValue)),
+                Arguments.of("a target-id",
+                        withTargetId(injectingValue),
+                        String.format("odrl_target.is_target(helper.target,\"%s\")", escapedValue)));
+    }
+
+    /**
+     * Creates the default policy, with its target replaced by a plain asset carrying the given uid.
+     */
+    private static Map<String, Object> withTargetId(String targetId) {
+        Map<String, Object> policy = createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH));
+        permissionOf(policy).put("odrl:target", Map.of("@type", "odrl:Asset", "odrl:uid", targetId));
+        return policy;
     }
 
     /**
@@ -144,7 +362,7 @@ class ParameterizedMappingTest {
                 new RegoMethod("odrl.action as odrl_action", "odrl_action.is_action(helper.http_part, %s)"));
         configuration.get(OdrlAttribute.ACTION).put("test", testActions);
 
-        Map<String, Object> policy = createPolicy(Map.of("http:bodyValue", "$.numNodes.value"));
+        Map<String, Object> policy = createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH));
         Map<String, Object> permission = permissionOf(policy);
         permission.put("odrl:action", Map.of("@id", "test:parameterized"));
 
@@ -157,22 +375,21 @@ class ParameterizedMappingTest {
     }
 
     /**
-     * Creates a policy with a single refinement constraint, built from the given leftOperand fragment.
+     * Creates a policy with a single target refinement constraint, built from the given leftOperand fragment.
      */
-    private Map<String, Object> createPolicy(Map<String, Object> leftOperandFragment) {
-        Map<String, Object> constraint = new LinkedHashMap<>();
-        constraint.put("@type", "odrl:Constraint");
-        constraint.putAll(leftOperandFragment);
-        constraint.put("odrl:operator", Map.of("@id", "odrl:eq"));
-        constraint.put("odrl:rightOperand", "3");
+    private static Map<String, Object> createPolicy(Map<String, Object> leftOperandFragment) {
+        return createPolicy(leftOperandFragment, "odrl:eq", "3");
+    }
 
+    private static Map<String, Object> createPolicy(Map<String, Object> leftOperandFragment, String operator,
+                                                    Object rightOperand) {
         Map<String, Object> permission = new LinkedHashMap<>();
         permission.put("odrl:assignee", Map.of("@id", "vc:any"));
         permission.put("odrl:action", Map.of("@id", "odrl:use"));
         permission.put("odrl:target", Map.of(
                 "@type", "odrl:AssetCollection",
                 "odrl:source", "urn:asset",
-                "odrl:refinement", List.of(constraint)));
+                "odrl:refinement", List.of(constraint(leftOperandFragment, operator, rightOperand))));
 
         Map<String, Object> policy = new LinkedHashMap<>();
         policy.put("@type", "odrl:Policy");
@@ -181,8 +398,82 @@ class ParameterizedMappingTest {
         return policy;
     }
 
+    private static Map<String, Object> constraint(Map<String, Object> leftOperandFragment, String operator,
+                                                  Object rightOperand) {
+        Map<String, Object> constraint = new LinkedHashMap<>();
+        constraint.put("@type", "odrl:Constraint");
+        constraint.putAll(leftOperandFragment);
+        constraint.put("odrl:operator", Map.of("@id", operator));
+        constraint.put("odrl:rightOperand", rightOperand);
+        return constraint;
+    }
+
+    private static Map<String, Object> jwtLeftOperand(String path) {
+        return Map.of(JWT_VALUE, path);
+    }
+
+    private static Map<String, Object> jwtConstraint(String path, String operator, Object rightOperand) {
+        return constraint(jwtLeftOperand(path), operator, rightOperand);
+    }
+
+    @SafeVarargs
+    private static Map<String, Object> logicalConstraint(String operand, Map<String, Object>... members) {
+        return Map.of("@type", "odrl:LogicalConstraint", operand, List.of(members));
+    }
+
+    /**
+     * Creates the default policy and adds the given constraint as an {@code odrl:constraint} of its permission.
+     */
+    private static Map<String, Object> withPermissionConstraint(Map<String, Object> constraint) {
+        Map<String, Object> policy = createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH));
+        permissionOf(policy).put("odrl:constraint", constraint);
+        return policy;
+    }
+
+    /**
+     * Creates the default policy, with its target refinement replaced by the given constraint.
+     */
     @SuppressWarnings("unchecked")
-    private Map<String, Object> permissionOf(Map<String, Object> policy) {
+    private static Map<String, Object> withTargetRefinement(Map<String, Object> constraint) {
+        Map<String, Object> policy = createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH));
+        Map<String, Object> target = new LinkedHashMap<>((Map<String, Object>) permissionOf(policy).get("odrl:target"));
+        target.put("odrl:refinement", List.of(constraint));
+        permissionOf(policy).put("odrl:target", target);
+        return policy;
+    }
+
+    /**
+     * Creates the default policy, with its assignee replaced by a party collection refined by the given constraint.
+     */
+    private static Map<String, Object> withAssigneeRefinement(Map<String, Object> constraint) {
+        Map<String, Object> policy = createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH));
+        permissionOf(policy).put("odrl:assignee", Map.of(
+                "@type", "odrl:PartyCollection",
+                "odrl:source", "urn:user",
+                "odrl:refinement", List.of(constraint)));
+        return policy;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> loadExample(String path) {
+        try (InputStream is = ParameterizedMappingTest.class.getResourceAsStream(path)) {
+            assertNotNull(is, path + " should be on the classpath");
+            return OBJECT_MAPPER.readValue(is, Map.class);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static String jwtValueOf(String path) {
+        return String.format(JWT_VALUE_TEMPLATE, path);
+    }
+
+    private static String logicalMember(String member) {
+        return String.format(OdrlMapper.LOGICAL_MEMBER_TEMPLATE, member);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> permissionOf(Map<String, Object> policy) {
         return (Map<String, Object>) policy.get("odrl:permission");
     }
 

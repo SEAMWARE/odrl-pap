@@ -35,25 +35,11 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Handles JSON-LD expansion and compaction for ODRL policies, and detects the
- * evaluation context (HTTP vs. generic JSON) from the compacted policy's
- * namespace usage.
+ * Handles JSON-LD expansion and compaction for ODRL policies.
  */
 @Slf4j
 @ApplicationScoped
 public class JsonLdHandler {
-
-    /**
-     * Prefix used by the PAP evaluation-context namespace in compacted JSON-LD
-     * (e.g., {@code "pap:evaluationContext"}).
-     */
-    private static final String PAP_EVALUATION_CONTEXT_KEY = "pap:evaluationContext";
-
-    /**
-     * Value of {@code pap:evaluationContext} that explicitly selects the generic
-     * JSON evaluation path.
-     */
-    private static final String JSON_EVALUATION_CONTEXT_VALUE = "json";
 
     @Inject
     private DocumentLoader documentLoader;
@@ -176,21 +162,6 @@ public class JsonLdHandler {
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("Failed to convert additional context to JSON", e);
         }
-    }
-
-    /**
-     * Checks whether the given policy map contains an explicit
-     * {@code pap:evaluationContext} field with the value {@code "json"}.
-     *
-     * @param policyMap a parsed compacted JSON-LD policy
-     * @return {@code true} if the JSON evaluation context is explicitly declared
-     */
-    private boolean hasJsonEvaluationContext(Map<String, Object> policyMap) {
-        Object evalCtx = policyMap.get(PAP_EVALUATION_CONTEXT_KEY);
-        if (evalCtx instanceof String evalCtxString) {
-            return JSON_EVALUATION_CONTEXT_VALUE.equalsIgnoreCase(evalCtxString);
-        }
-        return false;
     }
 
 }

@@ -356,7 +356,8 @@ paths:
         evaluating policies that target HTTP API gateway requests.
         (2) JSON mode — provide a `jsonInput` with an arbitrary JSON `payload` and
         optional `subject` for evaluating policies against non-HTTP data.
-        The policy's own JSON-LD context determines which evaluation path is used.
+        `jsonInput` selects JSON evaluation; otherwise `testRequest` is used, and
+        the policy is translated for the selected mode.
         Existing requests that only supply `testRequest` continue to work unchanged.
       requestBody:
         required: true
@@ -682,7 +683,7 @@ components:
         Request to validate a policy. Provide either `testRequest` (for HTTP
         request evaluation) or `jsonInput` (for arbitrary JSON payload
         evaluation). The two are mutually exclusive — supply one or the other.
-        The policy's JSON-LD context determines which evaluation path is used.
+        `jsonInput` selects JSON evaluation; otherwise `testRequest` is used.
         Optionally, supply `additionalContexts` to override how URIs are
         compacted (e.g., compact `odrl:use` to `mcp:use` instead).
       properties:
