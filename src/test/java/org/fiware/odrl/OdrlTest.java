@@ -372,7 +372,12 @@ public abstract class OdrlTest {
 				Arguments.of("jwt-roles.json", "claims-writer.json", false),
 				Arguments.of("jwt-roles.json", "read-named.json", false),
 				Arguments.of("jwt-roles-or-identity.json", "read-named.json", true),
-				Arguments.of("jwt-roles-or-identity.json", "claims-writer.json", false)
+				Arguments.of("jwt-roles-or-identity.json", "claims-writer.json", false),
+				Arguments.of("assignee-identity.json", "read-named.json", true),
+				Arguments.of("assignee-identity.json", "read-other.json", false),
+				Arguments.of("target-resource-id.json", "resource-42.json", true),
+				Arguments.of("target-resource-id.json", "resource-43.json", false),
+				Arguments.of("target-resource-id.json", "read-named.json", true)
 		);
 	}
 

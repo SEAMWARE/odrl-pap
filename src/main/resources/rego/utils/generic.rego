@@ -22,9 +22,15 @@ entity := payload
 # the subject/identity information from the input request
 subject := request.subject
 
+## identity
+# the identity of the requesting party, e.g. its did
+identity := subject.identity
+
 ## target
-# the target extracted from the payload's target field
-target := payload.target
+# the payload's target field, else the id of the payload's resource (e.g. a TMForum entity)
+target := payload_target if {
+	payload_target := payload.target
+} else := payload.resource.id
 
 ## decoded_token_payload
 # the jwt claims of the subject: subject.claims if the caller already decoded them, else the decoded subject.token.

@@ -141,7 +141,8 @@ behaviour, where a missing value made the whole logical constraint `false`, unti
 | generic | payload | payload | the JSON payload from the input request |
 | generic | entity | entity | alias for the payload, for compatibility with existing mappings that use helper.entity |
 | generic | subject | subject | the subject/identity information from the input request |
-| generic | target | target | the target extracted from the payload's target field |
+| generic | identity | identity | the identity of the requesting party, e.g. its did |
+| generic | target | target | the payload's target field, else the id of the payload's resource (e.g. a TMForum entity) |
 | generic | get_value | # | extracts a value from the payload at a given dot-notation path (e.g., "$.my.field") |
 | generic | get_subject_value | get_subject_value(value_path) | extracts a value from the subject at a given dot-notation path |
 

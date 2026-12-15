@@ -112,3 +112,32 @@ test_get_subject_value_array_index if {
 test_get_subject_value_missing_path if {
 	not generic.get_subject_value("$.claims.sub") with input as request_with_subject({"claims": {}})
 }
+
+# -----------------------
+# Tests for identity / target
+# -----------------------
+test_identity if {
+	generic.identity == "did:web:a.example.org" with input as request_with_subject({"identity": "did:web:a.example.org"})
+}
+
+test_identity_absent if {
+	not generic.identity with input as request_with_subject({"claims": {}})
+}
+
+request_with_payload(payload) := {"request": {"payload": payload}}
+
+test_target_from_target if {
+	generic.target == "urn:a" with input as request_with_payload({"target": "urn:a"})
+}
+
+test_target_from_resource_id if {
+	generic.target == "urn:b" with input as request_with_payload({"resource": {"id": "urn:b"}})
+}
+
+test_target_prefers_target_over_resource_id if {
+	generic.target == "urn:a" with input as request_with_payload({"target": "urn:a", "resource": {"id": "urn:b"}})
+}
+
+test_target_absent if {
+	not generic.target with input as request_with_payload({"resource": {"lifecycleStatus": "Launched"}})
+}
