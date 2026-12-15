@@ -3,7 +3,8 @@
 ## Overview
 Make `POST /validate` with `jsonInput` (EvaluationContext.JSON) able to express the TMForum per-entity access
 policies. The mapper becomes evaluation-context-aware: a `mapping.json` entry can carry a JSON-mode rego method, so the
-existing `vc:`/`ovc:`/`odrl:`/`tmf:` vocabulary resolves against `input.request.{payload,subject}`. The plan also
+existing `vc:`/`ovc:`/`odrl:`/`tmf:`/`dome-op:` vocabulary resolves against `input.request.{payload,subject}`
+(`ngsild:create` stays HTTP-only). The plan also
 or-s permissions with a default deny, makes logical operands safe when a branch is undefined, makes target and assignee
 optional in JSON mode, and returns mapping failures as `400`.
 
@@ -203,8 +204,10 @@ Fixes ticket item 6.
   - denied for an anonymous `use`.
 - Confirm that `OdrlApiTest` (HTTP, Kong) still passes.
 
-### Step 8: `tmf:` vocabulary in JSON mode
-Fixes ticket item 7.
+### Step 8: `tmf:` vocabulary and the core actions in JSON mode
+Fixes ticket item 7. Also gives the core `odrl:` actions (and the `dome-op:` actions that reuse them) a JSON override:
+without one they call `odrl_action.is_*(helper.http_part)`, which is undefined on `jsonInput`, so a policy written
+with the standard `odrl:read`/`odrl:use` silently always denies.
 - `rego/tmf/leftOperand.rego`:
   - add `resource_type_from_payload(payload) := payload.resource.type`;
   - make `life_cycle_status(entity)` accept both `lifecycleStatus` (TMF v4/v5 field name) and `lifeCycleStatus` via
@@ -218,17 +221,40 @@ Fixes ticket item 7.
     that package; a `json_action.*` call would leave an unresolved alias. No Java change and no `jsonRegoPackage`.
 - `rego/tmf/action.rego`: add `## tmf:create` header rule
   `default is_creation_from_payload(payload) := false` / `is_creation_from_payload(payload) if payload.action == "create"`.
-- Rego tests in `rego/tmf/` for the new and changed functions.
+- Core actions. The same rule applies: each JSON method stays in its entry's `regoPackage` (`odrl.action as
+  odrl_action`, `dome.action as dome_action`), so the new rules live in those modules.
+  - `rego/odrl/action.rego`: add `is_read_from_payload`, `is_modification_from_payload`, `is_deletion_from_payload` and
+    `is_use_from_payload`, each with a `## odrl:<action>` header and `default …(payload) := false`. read, delete and
+    use delegate to `data.json.action` (`is_read`/`is_delete`/`is_use`; `use` = any action), so the two vocabularies
+    cannot drift. modify matches `payload.action in {"modify", "write"}`, mirroring HTTP, where `dome-op:write` and
+    `odrl:modify` both map to `is_modification`.
+  - `rego/dome/action.rego`: add `## dome-op:create` `default is_creation_from_payload(payload) := false` /
+    `is_creation_from_payload(payload) if payload.action == "create"`.
+  - `mapping.json` `jsonRegoMethod`s, all one parameter like their `regoMethod`:
+    - `action.odrl.read`, `action.dome-op.read` → `odrl_action.is_read_from_payload(generic.payload)`;
+    - `action.odrl.modify`, `action.dome-op.modify`, `action.dome-op.write` →
+      `odrl_action.is_modification_from_payload(generic.payload)`;
+    - `action.odrl.delete` → `odrl_action.is_deletion_from_payload(generic.payload)`;
+    - `action.odrl.use` → `odrl_action.is_use_from_payload(generic.payload)`;
+    - `action.dome-op.create` → `dome_action.is_creation_from_payload(generic.payload)`.
+  - `action.ngsild.create` stays HTTP-only: NGSI-LD requests go through the gateway, not `jsonInput`. Note this in its
+    `description`.
+- Rego tests in `rego/tmf/`, `rego/odrl/action_test.rego` and `rego/dome/action_test.rego` for the new and changed
+  functions, parameterized over action strings (match, non-match, missing `action`).
+- Mapper unit test (parameterized): in JSON mode each action key above emits its `*_from_payload` method; in HTTP mode
+  the output is unchanged.
 - `JsonValidationApiTest`: `tmf:resource eq "product-offering"` and `tmf:lifecycleStatus eq "Launched"` against a
-  TMF payload.
+  TMF payload; `odrl:read` allowed for `"action": "read"` and denied for `"write"`; `odrl:use` allowed for `"read"`.
 - Run the frontend checks again, because `mapping.json` changed.
 
 ### Step 9: End-to-end TMForum scenario and documentation
-- `JsonValidationApiTest`: the motivating policy, with fixtures in `examples/tmf-json/`. Two permissions, no target:
-  - `read`: credential country in `DE`/`AT`/`CH`;
-  - `use`: same constraint plus `odrl:assignee` limited to one DID.
+- `JsonValidationApiTest`: the motivating policy, with fixtures in `examples/tmf-json/`. Two permissions, no target,
+  using the standard ODRL action IRIs so the same policy is portable to the gateway:
+  - `odrl:read`: credential country in `DE`/`AT`/`CH`;
+  - `odrl:use`: same constraint plus `odrl:assignee` limited to one DID.
 
-  Assert across read/use × DE/FR × named/anonymous.
+  Assert across payload action `read`/`write` × DE/FR × named/anonymous. Add one variant of the policy using the
+  `json:read`/`json:use` actions and assert it gives the same results for the `read` cases.
 - Docs:
   - `doc/REGO.md`: JSON evaluation context, the `generic.*` accessors, the `jsonRegoMethod` override, permissions
     being or-ed, and undefined-safe logical operands;
