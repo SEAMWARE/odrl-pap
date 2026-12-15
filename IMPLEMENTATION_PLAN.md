@@ -33,6 +33,11 @@ Lay the groundwork for the later steps. Do not change the vocabulary in this ste
     context is JSON and `jsonRegoMethod` is non-null; otherwise it returns `this`.
   - Annotate the new component `@JsonInclude(NON_NULL)` so that `/mappings` and anything else serializing `RegoMethod`
     are unchanged.
+  - Invariant: a `jsonRegoMethod` must have the same `parameterCount()` as its `regoMethod`. `/mappings`
+    (`ValidationResource#getMappingsFromConfig`) and `frontend/scripts/generate-default-mappings.mjs` derive the count
+    from `regoMethod` only, and the editor uses it to decide whether to ask for a value. Add a unit test
+    (e.g. `mapping/MappingConfigurationArityTest.java`) that loads the real `mapping.json` and asserts equal arity for
+    every entry that has an override. It passes trivially now and guards Steps 4, 5 and 8.
 - `src/main/java/org/fiware/odrl/mapping/OdrlMapper.java`:
   - Add `mapOdrl(Map<String,Object> policy, EvaluationContext context)` and store the context in a field.
   - The existing `mapOdrl(policy)` delegates with `EvaluationContext.HTTP`.
@@ -84,13 +89,15 @@ Fixes ticket item 5 and the first bullet of item 8.
 
 ### Step 3: Mapping failures answer 400 with reasons; JSON `/validate` API test harness
 Fixes ticket item 8, third bullet.
-- Add `src/main/java/org/fiware/odrl/exception/PolicyMappingException.java`, a `RuntimeException` that carries
-  `List<String> failureReasons`. Add an `ExceptionMapper` that returns `400` with `ErrorResponse`, where `detail`
-  holds the joined failure reasons.
+- No new exception type or mapper. `ValidationResource#validatePolicy` already throws
+  `IllegalArgumentException("Was not able to map the policy. Reason: ...")` on `mappingResult.isFailed()`, and
+  `exception/IllegalArgumentExceptionHandler` already maps it to `400` with
+  `ErrorResponse(error, status, message, timestamp)`. The wrong status comes from
+  `catch (Exception e) { throw new RuntimeException(e); }`, which hides that exception from its mapper.
 - `ValidationResource#validatePolicy`:
-  - Throw `PolicyMappingException` when `mappingResult.isFailed()`.
-  - Stop wrapping every exception in `RuntimeException`: rethrow `PolicyMappingException`, `IllegalArgumentException`
-    and `WebApplicationException` unchanged, so their mappers apply. Keep the `finally` cleanup.
+  - Rethrow `IllegalArgumentException` and `WebApplicationException` unchanged (a `catch` for them ahead of the generic
+    one), so their mappers apply. Keep the generic wrap for anything else, and keep the `finally` cleanup.
+  - Make sure the `isFailed()` message joins all failure reasons.
   - First reproduce the current `404` in a test to confirm which path produces it.
 - `OdrlMapper`: catch `IllegalFormatException` (e.g. `MissingFormatArgumentException`) wherever a mapping template is
   formatted, and record it as a mapping failure that names the offending key, instead of letting it escape.
@@ -101,7 +108,7 @@ Fixes ticket item 8, third bullet.
   - Add a parameterized `MethodSource` of (policy resource, jsonInput resource, expected allow) to `OdrlTest`, with
     fixtures under `src/test/resources/examples/tmf-json/`.
   - Seed it with the ticket's "what currently works" policy (named identity allowed, other identity denied, at `read`
-    and `use`) and an unmappable policy that must return `400` with the reason in `detail`.
+    and `use`) and an unmappable policy that must return `400` with the reason in the `ErrorResponse` `message` field.
   - Later steps extend this harness.
 
 ### Step 4: Verifiable credentials in JSON mode (blocker)
@@ -143,11 +150,17 @@ Fixes ticket items 2 and 3.
   - `assignee.json.assignee` → `odrl_assignee.is_user(generic.identity,%s)`;
   - `assignee.odrl.assignee`: add `jsonRegoMethod` `odrl_assignee.is_user(generic.identity,%s)`;
   - `target.odrl.target` and `target.odrl.uid`: add `jsonRegoMethod` `odrl_target.is_target(generic.target,%s)`;
-  - `target.json.payloadTarget` → `odrl_target.is_target(generic.target,%s)`, a single parameter that resolves the
-    payload's resource id (fixes the arity bug).
+  - `target.json.payloadTarget` becomes a **deprecated alias of `json:target`**: `regoMethod`
+    `odrl_target.is_target(generic.target,%s)`, one parameter (fixes the arity bug). Real path semantics are not
+    possible here, because a string target carries a single value (the id) and has no slot for a path. Path-based
+    matching stays available as a constraint (`json:payloadValue`). Change its `description` to
+    "Deprecated alias of json:target: checks that the payload's resource id (or target field) is equal to the given
+    id." The key stays, because the frontend uses it (`src/utils/target.ts`, `PolicyBuilder.target.test.tsx`).
+  - Update the `target.json.target` description to mention `resource.id` first, then `target`.
 - `OdrlMapper#mapStringTarget` / `mapStringAssignee`: these now use the Step 3 format helper, so a template whose
   arity does not match fails as a mapping failure.
-- Update `frontend/docs/policy-shapes.md`: the `json:payloadTarget` row and the note on line ~63 about the arity bug.
+- Update `frontend/docs/policy-shapes.md`: the `json:payloadTarget` row (new template, marked as a deprecated alias of
+  `json:target`), and remove the note on line ~63 about the arity bug.
 - Tests:
   - `GenericJsonValidationTest` target and assignee parameterized sources;
   - rego tests for `generic.identity` / `generic.target`;
@@ -200,8 +213,11 @@ Fixes ticket item 7.
 - `mapping.json`:
   - `leftOperand.tmf.resource`: `jsonRegoMethod` `tmf_lo.resource_type_from_payload(generic.payload)`;
   - `leftOperand.tmf.lifecycleStatus`: `jsonRegoMethod` `tmf_lo.life_cycle_status(generic.resource_entity)`;
-  - `action.tmf.create`: `jsonRegoMethod` `json_action.is_create(generic.payload)`, with the `json.action` package. If
-    a different package is needed, extend `forContext` to also carry an optional `jsonRegoPackage`. Keep it minimal.
+  - `action.tmf.create`: `jsonRegoMethod` `tmf_action.is_creation_from_payload(generic.payload)`. The entry's
+    `regoPackage` is `tmf.action as tmf_action` and there is no per-context package, so the JSON method must stay in
+    that package; a `json_action.*` call would leave an unresolved alias. No Java change and no `jsonRegoPackage`.
+- `rego/tmf/action.rego`: add `## tmf:create` header rule
+  `default is_creation_from_payload(payload) := false` / `is_creation_from_payload(payload) if payload.action == "create"`.
 - Rego tests in `rego/tmf/` for the new and changed functions.
 - `JsonValidationApiTest`: `tmf:resource eq "product-offering"` and `tmf:lifecycleStatus eq "Launched"` against a
   TMF payload.
@@ -217,6 +233,10 @@ Fixes ticket item 7.
   - `doc/REGO.md`: JSON evaluation context, the `generic.*` accessors, the `jsonRegoMethod` override, permissions
     being or-ed, and undefined-safe logical operands;
   - `README.md` section on `/validate` with a `jsonInput` example in the TMF shape from the ticket;
-  - `AGENTS.md`: update Key Conventions with `jsonRegoMethod`, rule groups, and default deny.
-- Acceptance: run the full `./mvnw test`, `opa test src/main/resources/rego`, and the frontend `npm run lint && npm test
-  && npm run build:component`. All must be green.
+  - `AGENTS.md`: update Key Conventions with `jsonRegoMethod` (equal-arity invariant), rule groups, and default deny.
+    Also fix two errors in it: the `exception/` line must read `ErrorResponse(error,status,message,timestamp)`, and
+    the frontend command in Build & Test must read
+    `cd frontend && npm ci && npm run lint && npm run test:ci && npm run build && npm run build:component`
+    (`build:component`'s `prebuild` hook regenerates the default mappings from `mapping.json`; CI runs both).
+- Acceptance: run the full `./mvnw test`, `opa test src/main/resources/rego`, and the frontend `npm run lint &&
+  npm run test:ci && npm run build:component`. All must be green.
