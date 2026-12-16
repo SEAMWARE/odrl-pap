@@ -6,7 +6,7 @@ import type { GenericJsonInput } from './GenericJsonInput';
 import type { OdrlPolicyJson } from './OdrlPolicyJson';
 import type { TestRequest } from './TestRequest';
 /**
- * Request to validate a policy. Provide either `testRequest` (for HTTP request evaluation) or `jsonInput` (for arbitrary JSON payload evaluation). The two are mutually exclusive — supply one or the other. The policy's JSON-LD context determines which evaluation path is used. Optionally, supply `additionalContexts` to override how URIs are compacted (e.g., compact `odrl:use` to `mcp:use` instead).
+ * Request to validate a policy. Provide either `testRequest` (for HTTP request evaluation) or `jsonInput` (for arbitrary JSON payload evaluation). The two are mutually exclusive — supply one or the other. `jsonInput` selects JSON evaluation; otherwise `testRequest` is used. In JSON evaluation, a permission's target and assignee are optional: without a target it is not restricted to an entity, so send only the policy of the entity being accessed; without an assignee it applies to any `subject`. A permission key that JSON evaluation does not read is rejected. In HTTP evaluation both stay mandatory. Optionally, supply `additionalContexts` to override how URIs are compacted (e.g., to use a different prefix for a vocabulary).
  *
  */
 export type ValidationRequest = {

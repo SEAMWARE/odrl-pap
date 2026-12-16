@@ -8,12 +8,12 @@
  */
 export type GenericJsonInput = {
     /**
-     * Arbitrary JSON payload to evaluate the policy against. This can represent any data structure — e.g., a resource, an event, or a document — that the policy's rules will inspect.
+     * JSON payload to evaluate the policy against, e.g. the accessed resource and the requested action. Which fields are read depends on the rego methods configured for the policy's vocabulary (see `GET /mappings`).
      *
      */
     payload: Record<string, any>;
     /**
-     * Optional identity or credential information about the party requesting access. Used by assignee and subject-based policy constraints (e.g., verifiable credentials, roles, organization).
+     * The requesting party, e.g. its identity and the claims of its token, read by the configured rego methods. Its content is trusted as given, so it must come from a token the caller has verified.
      *
      */
     subject?: Record<string, any>;

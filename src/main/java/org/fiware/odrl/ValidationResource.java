@@ -28,20 +28,15 @@ import java.util.*;
 /**
  * Implementation of the validation API to support testing of policies.
  *
- * <p>Supports two evaluation modes selected by the policy's JSON-LD context:</p>
+ * <p>Supports two evaluation modes, selected by the presence of {@code jsonInput}:</p>
  * <ul>
  *   <li><b>HTTP</b> (default) — evaluates policies against an HTTP
- *       {@code TestRequest}, used when the policy references HTTP-oriented
- *       namespaces (e.g., {@code odrl:read}).</li>
+ *       {@code TestRequest}, used when no {@code jsonInput} is provided.</li>
  *   <li><b>JSON</b> — evaluates policies against an arbitrary JSON payload
- *       ({@code GenericJsonInput}), used when the policy references the
- *       {@code json:} namespace or declares {@code pap:evaluationContext}
- *       as {@code "json"}.</li>
+ *       ({@code GenericJsonInput}), used when {@code jsonInput} is provided.</li>
  * </ul>
  *
- * <p>The evaluation mode is determined by
- * {@link JsonLdHandler#detectEvaluationContext(String)}, NOT by the
- * {@link Pep} enum (which selects the API gateway type only).</p>
+ * <p>The mode is independent of the {@link Pep} enum, which selects the API gateway type only.</p>
  */
 @Slf4j
 public class ValidationResource implements UiApi {
@@ -71,6 +66,21 @@ public class ValidationResource implements UiApi {
      */
     private static final String IS_ALLOWED_PATH_TEMPLATE = "%s/is_allowed";
 
+    /**
+     * Message of the {@code 400} returned for a policy that cannot be mapped to rego.
+     */
+    private static final String MAPPING_FAILED_TEMPLATE = "Was not able to map the policy. Reason: %s";
+
+    /**
+     * Separates the failure reasons in {@link #MAPPING_FAILED_TEMPLATE}.
+     */
+    private static final String FAILURE_REASON_DELIMITER = "; ";
+
+    /**
+     * Answer when OPA rejects the generated module; OPA's own error is only logged, as it exposes internals.
+     */
+    private static final String POLICY_NOT_LOADED_MESSAGE = "The policy could not be loaded into the policy engine.";
+
     @RestClient
     public PolicyApiApi opaPolicyApi;
 
@@ -97,9 +107,9 @@ public class ValidationResource implements UiApi {
      * JSON-LD, translated to Rego, uploaded to OPA, evaluated, and the result
      * returned.
      *
-     * <p>The evaluation context (HTTP vs. JSON) is detected from the compacted
-     * policy's namespace usage. For HTTP policies the {@code testRequest} field
-     * is used; for JSON policies the {@code jsonInput} field is used.</p>
+     * <p>A present {@code jsonInput} selects the JSON evaluation context, otherwise
+     * the HTTP context and {@code testRequest} are used. The policy is mapped for
+     * the selected context.</p>
      *
      * @param validationRequest the request containing the policy and test input
      * @return a {@link Response} containing a {@link ValidationResponse}
@@ -111,7 +121,8 @@ public class ValidationResource implements UiApi {
         }
         String tempId = PolicyRepository.generatePolicyId();
         try {
-            log.debug("Validation request: {}", objectMapper.writeValueAsString(validationRequest));
+            // the inputs carry tokens and credentials, so only the policy is logged
+            log.debug("Validation policy: {}", objectMapper.writeValueAsString(validationRequest.getPolicy()));
 
             String compactedJson = jsonLdHandler.handleJsonLd(
                     new ByteArrayInputStream(objectMapper.writeValueAsBytes(validationRequest.getPolicy())),
@@ -125,17 +136,17 @@ public class ValidationResource implements UiApi {
             Map<String, Object> policyAsMap = objectMapper.readValue(
                     compactedJson, new TypeReference<Map<String, Object>>() {
                     });
-            MappingResult mappingResult = odrlMapper.mapOdrl(policyAsMap);
+            MappingResult mappingResult = odrlMapper.mapOdrl(policyAsMap, evaluationContext);
             if (mappingResult.isFailed()) {
                 log.debug("The failed policy is: {}", validationRequest.getPolicy());
-                throw new IllegalArgumentException(
-                        String.format("Was not able to map the policy. Reason: %s", mappingResult.getFailureReasons()));
+                throw new IllegalArgumentException(String.format(MAPPING_FAILED_TEMPLATE,
+                        String.join(FAILURE_REASON_DELIMITER, mappingResult.getFailureReasons())));
             }
 
             Response creation = uploadRego(tempId, mappingResult.getRego(tempId));
             if (creation.getStatus() != 200) {
-                throw new IllegalArgumentException(
-                        String.format("Cannot create policy. Reason: %s", creation.readEntity(String.class)));
+                log.warn("OPA rejected the policy module {}. Reason: {}", tempId, creation.readEntity(String.class));
+                throw new IllegalArgumentException(POLICY_NOT_LOADED_MESSAGE);
             }
 
             Map<String, Object> opaInput = buildOpaInput(evaluationContext, validationRequest);

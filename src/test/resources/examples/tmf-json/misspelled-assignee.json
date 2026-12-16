@@ -1,0 +1,14 @@
+{
+  "@context": {
+    "odrl": "http://www.w3.org/ns/odrl/2/"
+  },
+  "@id": "urn:example:policy:tmf-json-misspelled-assignee",
+  "odrl:uid": "urn:example:policy:tmf-json-misspelled-assignee",
+  "@type": "odrl:Policy",
+  "odrl:permission": {
+    "odrl:asignee": "did:web:a.example.org",
+    "odrl:action": {
+      "@id": "odrl:use"
+    }
+  }
+}

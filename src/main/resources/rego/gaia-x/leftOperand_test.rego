@@ -61,3 +61,18 @@ test_get_claim_empty_object if {
 	vc := {}
 	not leftOperand.getClaim(vc, "$.credentialSubject.name")
 }
+
+test_get_claim_array_index if {
+	vc := {"credentialSubject": {"addresses": [{"country": "DE"}, {"country": "FR"}]}}
+	leftOperand.getClaim(vc, "$.credentialSubject.addresses.1.country") == "FR"
+}
+
+test_get_claim_numeric_string_key if {
+	vc := {"credentialSubject": {"codes": {"0": "zero"}}}
+	leftOperand.getClaim(vc, "$.credentialSubject.codes.0") == "zero"
+}
+
+test_get_claim_array_index_out_of_range if {
+	vc := {"credentialSubject": {"addresses": [{"country": "DE"}]}}
+	not leftOperand.getClaim(vc, "$.credentialSubject.addresses.1.country")
+}

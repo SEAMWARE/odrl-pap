@@ -1,0 +1,14 @@
+{
+  "@context": {
+    "odrl": "http://www.w3.org/ns/odrl/2/",
+    "json": "https://odrl-pap.io/json#",
+    "dome-op": "https://github.com/DOME-Marketplace/dome-odrl-profile#"
+  },
+  "@id": "urn:example:policy:tmf-json-tmf-create",
+  "@type": "odrl:Policy",
+  "odrl:permission": {
+    "odrl:action": {
+      "@id": "tmf:create"
+    }
+  }
+}

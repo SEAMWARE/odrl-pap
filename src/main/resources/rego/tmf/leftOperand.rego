@@ -3,8 +3,10 @@ package tmf.leftOperand
 import rego.v1
 
 ## tmf:lifecycleStatus
-# return the lifeCycleStatus of a given entity
-life_cycle_status(entity) := entity.lifeCycleStatus
+# return the lifecycle status of a given entity, read from lifecycleStatus (TMF v4/v5), else from lifeCycleStatus
+life_cycle_status(entity) := status if {
+	status := entity.lifecycleStatus
+} else := entity.lifeCycleStatus
 
 ## tmf:resource
 # retrieves the type of the resource from the path
@@ -21,3 +23,7 @@ resource_type(http_part) := resource if {
 	# after removal of the id, the resource is the first one to be retrieved
 	resource = non_id_parts[0]
 }
+
+## tmf:resource
+# retrieves the type of the resource from a jsonInput payload
+resource_type_from_payload(payload) := payload.resource.type

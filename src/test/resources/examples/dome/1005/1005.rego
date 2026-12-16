@@ -1,16 +1,17 @@
 package system
 
-import dome.leftOperand
-import odrl.operator
-import helper.req
-import odrl.assignee
 import rego.v1
-import odrl.action
+import data.utils.helper as helper
+import data.utils.generic as generic
+import data.odrl.action as odrl_action
+import data.odrl.assignee as odrl_assignee
+import data.dome.leftOperand as dome_lo
+import data.odrl.operator as odrl_operator
 
-default allow := false
+default is_allowed := false
 
-allow if {
-eq_operator(related_party(helper.reg.entity()),null)
-is_user(helper.reg.subject(),"urn:assignee")
-is_modification(helper.req.request())
+is_allowed if {
+odrl_action.is_modification(helper.http_part)
+odrl_assignee.is_user(helper.issuer,"urn:ngsi-ld:organization:0b03975e-7ded-4fbd-9c3b-a5d6550df7e2")
+odrl_operator.eq_operator(dome_lo.owner(dome_lo.related_party(helper.http_part)),dome_lo.current_party(helper.verifiable_credential))
 }

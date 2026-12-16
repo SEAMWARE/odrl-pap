@@ -356,7 +356,8 @@ paths:
         evaluating policies that target HTTP API gateway requests.
         (2) JSON mode — provide a `jsonInput` with an arbitrary JSON `payload` and
         optional `subject` for evaluating policies against non-HTTP data.
-        The policy's own JSON-LD context determines which evaluation path is used.
+        `jsonInput` selects JSON evaluation; otherwise `testRequest` is used, and
+        the policy is translated for the selected mode.
         Existing requests that only supply `testRequest` continue to work unchanged.
       requestBody:
         required: true
@@ -371,6 +372,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationResponse'
+        '400':
+          description: The policy cannot be translated to rego, e.g. it uses a key without a mapping. `message` lists the reasons.
   /mappings:
     get:
       tags:
@@ -682,9 +685,14 @@ components:
         Request to validate a policy. Provide either `testRequest` (for HTTP
         request evaluation) or `jsonInput` (for arbitrary JSON payload
         evaluation). The two are mutually exclusive — supply one or the other.
-        The policy's JSON-LD context determines which evaluation path is used.
+        `jsonInput` selects JSON evaluation; otherwise `testRequest` is used.
+        In JSON evaluation, a permission's target and assignee are optional:
+        without a target it is not restricted to an entity, so send only the
+        policy of the entity being accessed; without an assignee it applies to
+        any `subject`. A permission key that JSON evaluation does not read is
+        rejected. In HTTP evaluation both stay mandatory.
         Optionally, supply `additionalContexts` to override how URIs are
-        compacted (e.g., compact `odrl:use` to `mcp:use` instead).
+        compacted (e.g., to use a different prefix for a vocabulary).
       properties:
         policy:
           $ref: '#/components/schemas/OdrlPolicyJson'
@@ -735,16 +743,17 @@ components:
         payload:
           type: object
           description: >
-            Arbitrary JSON payload to evaluate the policy against. This can
-            represent any data structure — e.g., a resource, an event, or a
-            document — that the policy's rules will inspect.
+            JSON payload to evaluate the policy against, e.g. the accessed
+            resource and the requested action. Which fields are read depends
+            on the rego methods configured for the policy's vocabulary (see
+            `GET /mappings`).
           additionalProperties: true
         subject:
           type: object
           description: >
-            Optional identity or credential information about the party
-            requesting access. Used by assignee and subject-based policy
-            constraints (e.g., verifiable credentials, roles, organization).
+            The requesting party, e.g. its identity and the claims of its
+            token, read by the configured rego methods. Its content is trusted
+            as given, so it must come from a token the caller has verified.
           additionalProperties: true
     Headers:
       type: object

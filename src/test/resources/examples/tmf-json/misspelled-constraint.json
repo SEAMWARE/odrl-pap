@@ -1,0 +1,26 @@
+{
+  "@context": {
+    "odrl": "http://www.w3.org/ns/odrl/2/",
+    "ovc": "https://w3id.org/gaia-x/ovc/1/"
+  },
+  "@id": "urn:example:policy:tmf-json-misspelled-constraint",
+  "odrl:uid": "urn:example:policy:tmf-json-misspelled-constraint",
+  "@type": "odrl:Policy",
+  "odrl:permission": {
+    "odrl:action": {
+      "@id": "odrl:use"
+    },
+    "odrl:constrant": {
+      "@type": "odrl:Constraint",
+      "ovc:leftOperand": "$.credentialSubject.country",
+      "odrl:operator": {
+        "@id": "odrl:isAnyOf"
+      },
+      "odrl:rightOperand": [
+        "DE",
+        "AT",
+        "CH"
+      ]
+    }
+  }
+}

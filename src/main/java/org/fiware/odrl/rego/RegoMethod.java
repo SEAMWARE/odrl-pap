@@ -1,7 +1,9 @@
 package org.fiware.odrl.rego;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.quarkus.runtime.annotations.RegisterForReflection;
+import org.fiware.odrl.jsonld.EvaluationContext;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,10 +26,13 @@ import java.util.regex.Pattern;
  * @param description      a human-readable description, served via the mappings endpoint
  * @param parameterPattern a regular expression every parameter from the policy has to match, {@code null} if the
  *                         mapping accepts any value
+ * @param jsonRegoMethod   the rego-method template used in {@link EvaluationContext#JSON}, {@code null} to use
+ *                         {@code regoMethod} there as well; must declare as many parameters as {@code regoMethod}
  * @author <a href="https://github.com/wistefan">Stefan Wiedemann</a>
  */
 @RegisterForReflection
-public record RegoMethod(String regoPackage, String regoMethod, String description, String parameterPattern) {
+public record RegoMethod(String regoPackage, String regoMethod, String description, String parameterPattern,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) String jsonRegoMethod) {
 
     /**
      * Matches a single format specifier, e.g. {@code %s} or {@code %1$d}, as supported by
@@ -47,6 +52,21 @@ public record RegoMethod(String regoPackage, String regoMethod, String descripti
 
     public RegoMethod(String regoPackage, String regoMethod, String description) {
         this(regoPackage, regoMethod, description, null);
+    }
+
+    public RegoMethod(String regoPackage, String regoMethod, String description, String parameterPattern) {
+        this(regoPackage, regoMethod, description, parameterPattern, null);
+    }
+
+    /**
+     * Returns the mapping to emit in the given context: a copy carrying {@code jsonRegoMethod} as its
+     * {@code regoMethod} in {@link EvaluationContext#JSON} if one is configured, {@code this} otherwise.
+     */
+    public RegoMethod forContext(EvaluationContext evaluationContext) {
+        if (evaluationContext != EvaluationContext.JSON || jsonRegoMethod == null) {
+            return this;
+        }
+        return new RegoMethod(regoPackage, jsonRegoMethod, description, parameterPattern, jsonRegoMethod);
     }
 
     /**
