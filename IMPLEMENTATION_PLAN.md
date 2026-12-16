@@ -52,7 +52,7 @@ Files: `src/test/java/org/fiware/odrl/OdrlApiTest.java`, `src/test/java/org/fiwa
    - `odrl:rightOperand` is the case value.
    - Send it in compact form so it passes through `JsonLdHandler`, exactly like the ticket's reproduction. Create it via `policyResource.createPolicyWithId` or the existing create helper, and wait for the module in OPA as `assertValidPolicy` does.
 3. Arguments, as a `Stream<Arguments>` in `OdrlTest` with named constants:
-   - Operators: `{isAnyOf, anyOf, isNoneOf, isAllOf}`
+   - Operators: `{isAnyOf, isNoneOf, isAllOf}` over the full matrix. `anyOf` maps to the same rego method as `isAnyOf`, so it gets only two rows (one allow, one deny) to prove the mapping; `@BeforeEach` restarts OPA per case, so the matrix size is CI time.
    - Right operand: `{scalar "<issuer>", ["<issuer>"], ["<issuer>", "https://other-issuer.org"]}`
    - Caller: `{JWT_TRUSTED_ISSUER, other issuer}`
    - Expected decision:
