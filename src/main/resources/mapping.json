@@ -2,25 +2,25 @@
   "action": {
     "odrl": {
       "modify": {
-        "description": "Checks if the given http-request is a modification(e.g. of type PATCH).",
+        "description": "Checks if the given http-request is a modification(e.g. of type PATCH), or, with jsonInput, if the payload's action is modify or write.",
         "regoPackage": "odrl.action as odrl_action",
         "regoMethod": "odrl_action.is_modification(helper.http_part)",
         "jsonRegoMethod": "odrl_action.is_modification_from_payload(generic.payload)"
       },
       "delete": {
-        "description": "Checks if the given http-request is a deletion(e.g. of type DELETE).",
+        "description": "Checks if the given http-request is a deletion(e.g. of type DELETE), or, with jsonInput, if the payload's action is delete.",
         "regoPackage": "odrl.action as odrl_action",
         "regoMethod": "odrl_action.is_deletion(helper.http_part)",
         "jsonRegoMethod": "odrl_action.is_deletion_from_payload(generic.payload)"
       },
       "read": {
-        "description": "Checks if the given http-request is a read(e.g. of type GET).",
+        "description": "Checks if the given http-request is a read(e.g. of type GET), or, with jsonInput, if the payload's action is read.",
         "regoPackage": "odrl.action as odrl_action",
         "regoMethod": "odrl_action.is_read(helper.http_part)",
         "jsonRegoMethod": "odrl_action.is_read_from_payload(generic.payload)"
       },
       "use": {
-        "description": "Checks if the given http-request is a general usage(e.g. of type DELETE/GET/POST/PUT/PATCH).",
+        "description": "Checks if the given http-request is a general usage(e.g. of type DELETE/GET/POST/PUT/PATCH), or, with jsonInput, if the payload's action is any of read, write, create, delete, use and modify.",
         "regoPackage": "odrl.action as odrl_action",
         "regoMethod": "odrl_action.is_use(helper.http_part)",
         "jsonRegoMethod": "odrl_action.is_use_from_payload(generic.payload)"
@@ -28,25 +28,25 @@
     },
     "dome-op": {
       "modify": {
-        "description": "Checks if the given http-request is a general usage(e.g. of type DELETE/GET/POST/PUT/PATCH).",
+        "description": "Checks if the given http-request is a general usage(e.g. of type DELETE/GET/POST/PUT/PATCH), or, with jsonInput, if the payload's action is modify or write.",
         "regoPackage": "odrl.action as odrl_action",
         "regoMethod": "odrl_action.is_modification(helper.http_part)",
         "jsonRegoMethod": "odrl_action.is_modification_from_payload(generic.payload)"
       },
       "write": {
-        "description": "Checks if the given http-request is a write request(e.g. of type DELETE/GET/POST/PUT/PATCH).",
+        "description": "Checks if the given http-request is a write request(e.g. of type DELETE/GET/POST/PUT/PATCH), or, with jsonInput, if the payload's action is modify or write.",
         "regoPackage": "odrl.action as odrl_action",
         "regoMethod": "odrl_action.is_modification(helper.http_part)",
         "jsonRegoMethod": "odrl_action.is_modification_from_payload(generic.payload)"
       },
       "read": {
-        "description": "Checks if the given http-request is a read(e.g. of type GET).",
+        "description": "Checks if the given http-request is a read(e.g. of type GET), or, with jsonInput, if the payload's action is read.",
         "regoPackage": "odrl.action as odrl_action",
         "regoMethod": "odrl_action.is_read(helper.http_part)",
         "jsonRegoMethod": "odrl_action.is_read_from_payload(generic.payload)"
       },
       "create": {
-        "description": "Checks if the given http-request is a creation(e.g. of type POST).",
+        "description": "Checks if the given http-request is a creation(e.g. of type POST), or, with jsonInput, if the payload's action is create.",
         "regoPackage": "dome.action as dome_action",
         "regoMethod": "dome_action.is_creation(helper.http_part)",
         "jsonRegoMethod": "dome_action.is_creation_from_payload(generic.payload)"
@@ -54,7 +54,7 @@
     },
     "tmf": {
       "create": {
-        "description": "Checks if the given http-request is a creation(e.g. of type POST).",
+        "description": "Checks if the given http-request is a creation(e.g. of type POST), or, with jsonInput, if the payload's action is create.",
         "regoPackage": "tmf.action as tmf_action",
         "regoMethod": "tmf_action.is_creation(helper.http_part)",
         "jsonRegoMethod": "tmf_action.is_creation_from_payload(generic.payload)"

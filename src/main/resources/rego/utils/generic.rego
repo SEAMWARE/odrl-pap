@@ -2,6 +2,8 @@ package utils.generic
 
 import rego.v1
 
+import data.json.leftOperand as json_lo
+
 ## organization_did
 # did of the organization running the PAP
 organization_did := data.data.organizationDid
@@ -64,24 +66,8 @@ _credentials := credentials if {
 
 ## get_value
 # extracts a value from the payload at a given dot-notation path (e.g., "$.my.field")
-get_value(value_path) := _value_at_path(payload, value_path)
+get_value(value_path) := json_lo.payload_value(payload, value_path)
 
 ## get_subject_value
 # extracts a value from the subject at a given dot-notation path
-get_subject_value(value_path) := _value_at_path(subject, value_path)
-
-# value of the json document at the given "$.a.b" path, undefined if the path does not exist.
-# Segments are compared as strings, so "$.list.0" addresses an array element and "$.map.0" a "0" key.
-_value_at_path(document, value_path) := property if {
-	# split the path into an array of keys - e.g. "$.my.fancy.property" becomes ["my","fancy","property"]
-	key_array := split(trim_prefix(value_path, "$."), ".")
-
-	# walk through the document, providing tuples of path array & value
-	walk(document, walked_tuple)
-
-	# check that we found the property keyed by our path; array indices are numbers, hence the string comparison
-	[sprintf("%v", [p]) | some p in walked_tuple[0]] == key_array
-
-	# return the actual value
-	property = walked_tuple[1]
-}
+get_subject_value(value_path) := json_lo.subject_value(subject, value_path)

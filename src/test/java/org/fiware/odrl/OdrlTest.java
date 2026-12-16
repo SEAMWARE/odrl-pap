@@ -437,7 +437,9 @@ public abstract class OdrlTest {
 	 */
 	public static Stream<Arguments> unmappableJsonPolicies() {
 		return Stream.of(
-				Arguments.of("unmappable-action.json", "read-named.json", "json:teleport")
+				Arguments.of("unmappable-action.json", "read-named.json", "json:teleport"),
+				Arguments.of("misspelled-assignee.json", "use-named.json", "odrl:asignee"),
+				Arguments.of("misspelled-constraint.json", "use-named.json", "odrl:constrant")
 		);
 	}
 

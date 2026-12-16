@@ -75,6 +75,11 @@ public class ValidationResource implements UiApi {
      */
     private static final String FAILURE_REASON_DELIMITER = "; ";
 
+    /**
+     * Answer when OPA rejects the generated module; OPA's own error is only logged, as it exposes internals.
+     */
+    private static final String POLICY_NOT_LOADED_MESSAGE = "The policy could not be loaded into the policy engine.";
+
     @RestClient
     public PolicyApiApi opaPolicyApi;
 
@@ -116,7 +121,8 @@ public class ValidationResource implements UiApi {
         String tempId = PolicyRepository.generatePolicyId();
         boolean policyCreated = false;
         try {
-            log.debug("Validation request: {}", objectMapper.writeValueAsString(validationRequest));
+            // the inputs carry tokens and credentials, so only the policy is logged
+            log.debug("Validation policy: {}", objectMapper.writeValueAsString(validationRequest.getPolicy()));
 
             String compactedJson = jsonLdHandler.handleJsonLd(
                     new ByteArrayInputStream(objectMapper.writeValueAsBytes(validationRequest.getPolicy())),
@@ -139,8 +145,8 @@ public class ValidationResource implements UiApi {
 
             Response creation = opaPolicyApi.putPolicyModule(tempId, mappingResult.getRego(tempId), false, false);
             if (creation.getStatus() != 200) {
-                throw new IllegalArgumentException(
-                        String.format("Cannot create policy. Reason: %s", creation.readEntity(String.class)));
+                log.warn("OPA rejected the policy module {}. Reason: {}", tempId, creation.readEntity(String.class));
+                throw new IllegalArgumentException(POLICY_NOT_LOADED_MESSAGE);
             }
             policyCreated = true;
 

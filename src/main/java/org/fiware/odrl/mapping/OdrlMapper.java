@@ -16,6 +16,7 @@ import java.util.IllegalFormatException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
 
 import static org.fiware.odrl.mapping.OdrlConstants.ACTION_KEY;
@@ -72,6 +73,17 @@ public class OdrlMapper {
      * {@code false} instead of making the whole member list, and thus the logical constraint, undefined.
      */
     static final String LOGICAL_MEMBER_TEMPLATE = "true in [member_result | member_result := %s]";
+
+    /**
+     * Failure message for a permission key the mapper does not evaluate, e.g. a misspelled assignee or constraint.
+     */
+    private static final String UNKNOWN_PERMISSION_KEY_TEMPLATE = "The permission contains the unknown key `%s`.";
+
+    /**
+     * Permission keys that are accepted without a configured mapping.
+     */
+    private static final Set<String> STRUCTURAL_PERMISSION_KEYS = Set.of(TYPE_KEY, ID_KEY, ODRL_UID_KEY, ACTION_KEY,
+            ASSIGNER_KEY);
 
     private static final NamespacedValue ODRL_AND_SEQUENCE = new NamespacedValue("odrl", "andSequence");
     /**
@@ -255,6 +267,12 @@ public class OdrlMapper {
         if (!hasAssignee && targetAndAssigneeRequired) {
             mappingResult.addFailure("The permission does not contain an assignee.");
         }
+        // without mandatory target and assignee, an ignored (e.g. misspelled) key would silently widen the permission
+        if (evaluationContext == EvaluationContext.JSON) {
+            thePermission.keySet().stream()
+                    .filter(key -> !isKnownPermissionKey(key))
+                    .forEach(key -> mappingResult.addFailure(String.format(UNKNOWN_PERMISSION_KEY_TEMPLATE, key)));
+        }
 
         if (mappingResult.isFailed()) {
             log.info("Error validation permission: {}", mappingResult.getFailureReasons());
@@ -292,6 +310,12 @@ public class OdrlMapper {
         }
     }
 
+    private boolean isKnownPermissionKey(String key) {
+        return STRUCTURAL_PERMISSION_KEYS.contains(key)
+                || mappingConfiguration.getKeys(OdrlAttribute.TARGET).contains(key)
+                || mappingConfiguration.getKeys(OdrlAttribute.ASSIGNEE).contains(key)
+                || constraintMapper.isConstraint(key);
+    }
 
     private void mapTarget(String targetKey, Object theTarget) throws MappingException {
         NamespacedValue target = getNamespaced(targetKey);

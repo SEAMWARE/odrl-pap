@@ -235,6 +235,35 @@ public class EvaluationContextMappingTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}, extra key {1} -> failed={2}")
+    @MethodSource("permissionKeys")
+    @DisplayName("JSON rejects permission keys the mapper does not evaluate; HTTP ignores them.")
+    void rejectsUnknownPermissionKeysOnlyForJson(EvaluationContext context, String extraKey, boolean expectFailure) {
+        Map<String, Object> permission = new LinkedHashMap<>();
+        permission.put("odrl:action", Map.of("@id", "odrl:use"));
+        permission.put("odrl:target", TARGET_ID);
+        permission.put("odrl:assignee", ASSIGNEE_ID);
+        permission.put(extraKey, ASSIGNEE_ID);
+
+        MappingResult result = createMapper().mapOdrl(wrapPermission(ID_KEY, permission), context);
+
+        assertEquals(expectFailure, result.isFailed(), "Unexpected failure state: " + result.getFailureReasons());
+        if (expectFailure) {
+            assertTrue(String.join(" ", result.getFailureReasons()).contains(extraKey),
+                    "The failure should name the key: " + result.getFailureReasons());
+        }
+    }
+
+    static Stream<Arguments> permissionKeys() {
+        return Stream.of(
+                Arguments.of(EvaluationContext.JSON, "odrl:asignee", true),
+                Arguments.of(EvaluationContext.JSON, "odrl:constrant", true),
+                Arguments.of(EvaluationContext.JSON, "odrl:assigner", false),
+                Arguments.of(EvaluationContext.JSON, "odrl:uid", false),
+                Arguments.of(EvaluationContext.HTTP, "odrl:asignee", false),
+                Arguments.of(EvaluationContext.HTTP, "odrl:constrant", false));
+    }
+
     static Stream<Arguments> targetAndAssigneePresence() {
         return Stream.of(
                 Arguments.of(EvaluationContext.HTTP, ID_KEY, true, true, false, TARGET_ID),
