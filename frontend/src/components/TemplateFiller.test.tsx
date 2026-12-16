@@ -134,3 +134,19 @@ describe('TemplateFiller boolean and placeholder-residue handling', () => {
     expect(JSON.stringify(onCreatePolicy.mock.calls[0][0])).not.toContain('{{');
   });
 });
+
+describe('TemplateFiller without placeholders', () => {
+  it('tells there is nothing to fill in and still lets the policy be created', async () => {
+    const user = userEvent.setup();
+    const { onCreatePolicy } = renderFiller({
+      template: { ...TEMPLATE, id: 't-fixed', odrl: { ...TEMPLATE.odrl, 'odrl:permission': { 'odrl:target': 'urn:asset:fixed', 'odrl:action': { '@id': 'odrl:read' } } } as Template['odrl'], placeholders: [] },
+    });
+
+    expect(screen.getByText('This template has no placeholders to fill in.')).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: /create/i });
+    expect(button).toBeEnabled();
+
+    await user.click(button);
+    expect(onCreatePolicy).toHaveBeenCalledTimes(1);
+  });
+});

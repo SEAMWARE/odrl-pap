@@ -781,29 +781,31 @@ public class TemplateApiTest {
         }
 
         @Test
-        @DisplayName("Creating a template with empty placeholders returns 400")
-        void createTemplate_emptyPlaceholders_returns400() {
+        @DisplayName("Creating a template with empty placeholders returns 201")
+        void createTemplate_emptyPlaceholders_returns201() {
             TemplateCreate tc = new TemplateCreate();
             tc.setName("Empty Placeholders");
             tc.setOdrl(Map.of("odrl:target", "value"));
             tc.setPlaceholders(List.of());
 
             Response response = templateResource.createTemplate(tc);
-            assertEquals(HttpStatus.SC_BAD_REQUEST, response.getStatus(),
-                    "Empty placeholder list should be rejected with 400");
+            assertEquals(HttpStatus.SC_CREATED, response.getStatus(),
+                    "A template without placeholders should be accepted");
+            assertTrue(((Template) response.getEntity()).getPlaceholders().isEmpty());
         }
 
         @Test
-        @DisplayName("Creating a template with null placeholders returns 400")
-        void createTemplate_nullPlaceholders_returns400() {
+        @DisplayName("Creating a template with null placeholders returns 201 with an empty list")
+        void createTemplate_nullPlaceholders_returns201() {
             TemplateCreate tc = new TemplateCreate();
             tc.setName("Null Placeholders");
             tc.setOdrl(Map.of("odrl:target", "value"));
             tc.setPlaceholders(null);
 
             Response response = templateResource.createTemplate(tc);
-            assertEquals(HttpStatus.SC_BAD_REQUEST, response.getStatus(),
-                    "Null placeholder list should be rejected with 400");
+            assertEquals(HttpStatus.SC_CREATED, response.getStatus(),
+                    "A template without placeholders should be accepted");
+            assertTrue(((Template) response.getEntity()).getPlaceholders().isEmpty());
         }
 
         @Test
@@ -847,12 +849,12 @@ public class TemplateApiTest {
 
             TemplateCreate tc = new TemplateCreate();
             tc.setName("Invalid Service Template");
-            tc.setOdrl(Map.of("odrl:target", "value"));
+            tc.setOdrl(Map.of("odrl:target", "{{UNDEFINED}}"));
             tc.setPlaceholders(List.of());
 
             Response response = serviceResource.createServiceTemplate(serviceId, tc);
             assertEquals(HttpStatus.SC_BAD_REQUEST, response.getStatus(),
-                    "Empty placeholders should be rejected with 400");
+                    "A token without a placeholder definition should be rejected with 400");
         }
 
         @Test
