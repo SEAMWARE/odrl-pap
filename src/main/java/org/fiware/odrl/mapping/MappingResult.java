@@ -47,7 +47,7 @@ public class MappingResult {
     private static final String REGO_V1_IMPORT = "import rego.v1";
 
     /** Denies whenever no rule group holds, so that {@code is_allowed} is never undefined. */
-    private static final String DEFAULT_DENY = "default is_allowed := false";
+    public static final String DEFAULT_DENY = "default is_allowed := false";
 
     private static final String RULE_HEAD = "is_allowed if {";
     private static final String RULE_END = "}";
