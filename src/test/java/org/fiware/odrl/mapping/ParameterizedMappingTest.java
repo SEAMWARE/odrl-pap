@@ -2,6 +2,7 @@ package org.fiware.odrl.mapping;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.inject.Instance;
+import org.fiware.odrl.jsonld.EvaluationContext;
 import org.fiware.odrl.rego.RegoMethod;
 import org.fiware.odrl.verification.TypeVerifier;
 import org.junit.jupiter.api.BeforeAll;
@@ -45,12 +46,27 @@ class ParameterizedMappingTest {
     /** The format parameter that must never show up in generated rego. */
     private static final String UNRESOLVED_PARAMETER = "%s";
 
+    private static final String TEST_NAMESPACE = "test";
+    private static final String OVERDECLARED = "overdeclared";
+    private static final String OVERDECLARED_KEY = TEST_NAMESPACE + ":" + OVERDECLARED;
+    /** Declares one more format parameter than any attribute fills. */
+    private static final String OVERDECLARED_TEMPLATE = "test_overdeclared.f(%s, %s, %s)";
+    /** A target id, for string and {@code @id} targets. */
+    private static final String TARGET_ID = "urn:asset";
     private static final String BODY_VALUE = "http:bodyValue";
     private static final String BODY_VALUE_PATH = "$.numNodes.value";
     private static final String JWT_VALUE = "http:jwtValue";
     private static final String JWT_SUB_PATH = "$.sub";
     private static final String JWT_ROLES_PATH = "$.realm_access.roles";
     private static final String JWT_VALUE_TEMPLATE = "http_lo.jwt_value(helper.decoded_token_payload, \"%s\")";
+    /** {@link #JWT_VALUE_TEMPLATE} as emitted in {@link EvaluationContext#JSON}. */
+    private static final String JSON_JWT_VALUE_TEMPLATE = "http_lo.jwt_value(generic.decoded_token_payload, \"%s\")";
+    private static final String HTTP_CREDENTIAL = "helper.verifiable_credential";
+    private static final String JSON_CREDENTIAL = "generic.verifiable_credential";
+    private static final String HTTP_ORGANIZATION_DID = "helper.organization_did";
+    private static final String JSON_ORGANIZATION_DID = "generic.organization_did";
+    private static final String CREDENTIAL_COUNTRY_PATH = "$.credentialSubject.country";
+    private static final String CREDENTIAL_SUBJECT_TYPE = "ovc:credentialSubjectType";
     private static final String SUBJECT = "alice";
     private static final String OTHER_SUBJECT = "bob";
     private static final String ROLE = "admin";
@@ -223,16 +239,75 @@ class ParameterizedMappingTest {
     }
 
     /**
+     * Verifies that the credential and jwt operands read the subject of the {@code jsonInput} in JSON mode, and keep
+     * reading the gateway's bearer token in HTTP mode.
+     */
+    @ParameterizedTest(name = "{0} in {1}")
+    @MethodSource("credentialOperands")
+    @DisplayName("Credential and jwt operands should read the token of the evaluation context")
+    void testCredentialOperandPerContext(String description, EvaluationContext evaluationContext,
+                                         Map<String, Object> policy, String expectedRegoFragment,
+                                         String unexpectedRegoFragment) {
+        MappingResult result = createMapper().mapOdrl(policy, evaluationContext);
+
+        assertFalse(result.isFailed(), "The mapping should not fail: " + result.getFailureReasons());
+        String rego = result.getRego(TEST_PACKAGE_NAME);
+        assertTrue(rego.contains(expectedRegoFragment),
+                String.format("The rego should contain `%s`, but was: %s", expectedRegoFragment, rego));
+        assertFalse(rego.contains(unexpectedRegoFragment),
+                String.format("The rego should not contain `%s`, but was: %s", unexpectedRegoFragment, rego));
+    }
+
+    /**
+     * Each credential or jwt operand, once with its HTTP and once with its JSON rego.
+     */
+    static Stream<Arguments> credentialOperands() {
+        // operand, policy, rego template filled with the credential and the organization did of the context
+        List<Arguments> credentialOperands = List.of(
+                Arguments.of("vc:role", idPolicy("vc:role", "odrl:hasPart", ROLE), "vc_lo.role(%s, %s)"),
+                Arguments.of("vc:currentParty", idPolicy("vc:currentParty", "odrl:eq", SUBJECT),
+                        "vc_lo.current_party(%s)"),
+                Arguments.of("vc:type", idPolicy("vc:type", "odrl:hasPart", "UserCredential"), "vc_lo.types(%s)"),
+                Arguments.of("dome-op:role", idPolicy("dome-op:role", "odrl:hasPart", ROLE), "dome_lo.role(%s, %s)"),
+                Arguments.of("dome-op:currentParty", idPolicy("dome-op:currentParty", "odrl:eq", SUBJECT),
+                        "dome_lo.current_party(%s)"),
+                Arguments.of("dome-op:currentParty as rightOperand", createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH),
+                        "odrl:eq", Map.of("@id", "dome-op:currentParty")), "dome_lo.current_party(%s)"),
+                Arguments.of(CREDENTIAL_VALUE, createPolicy(Map.of(CREDENTIAL_VALUE, CREDENTIAL_COUNTRY_PATH),
+                                "odrl:isAnyOf", List.of("DE", "AT")),
+                        "gaia_x_lo.getClaim(%s,\"" + CREDENTIAL_COUNTRY_PATH + "\")"),
+                Arguments.of(CREDENTIAL_SUBJECT_TYPE, credentialSubjectTypePolicy(),
+                        "gaia_x_constraint.credentialSubjectType(%s,"));
+
+        Stream<Arguments> credentialCases = credentialOperands.stream().flatMap(arguments -> {
+            Object[] row = arguments.get();
+            String template = (String) row[2];
+            return Stream.of(
+                    Arguments.of(row[0], EvaluationContext.HTTP, row[1],
+                            String.format(template, HTTP_CREDENTIAL, HTTP_ORGANIZATION_DID), JSON_CREDENTIAL),
+                    Arguments.of(row[0], EvaluationContext.JSON, row[1],
+                            String.format(template, JSON_CREDENTIAL, JSON_ORGANIZATION_DID), HTTP_CREDENTIAL));
+        });
+        Map<String, Object> jwtPolicy = createPolicy(jwtLeftOperand(JWT_ROLES_PATH), "odrl:hasPart", ROLE);
+        String jsonJwtValue = String.format(JSON_JWT_VALUE_TEMPLATE, JWT_ROLES_PATH);
+        Stream<Arguments> jwtCases = Stream.of(
+                Arguments.of(JWT_VALUE, EvaluationContext.HTTP, jwtPolicy, jwtValueOf(JWT_ROLES_PATH), jsonJwtValue),
+                Arguments.of(JWT_VALUE, EvaluationContext.JSON, jwtPolicy, jsonJwtValue, jwtValueOf(JWT_ROLES_PATH)));
+        return Stream.concat(credentialCases, jwtCases);
+    }
+
+    /**
      * Verifies that a path-based leftOperand rejects a parameter that is not a dot-notation json-path, instead of
      * splicing it into the generated rego. Without that guard a path containing a quote closes the rego string
      * literal and the rest of the parameter is compiled as rego, which would let the author of a single policy add
      * arbitrary rules to the bundle served to every policy-enforcement-point.
      */
-    @ParameterizedTest(name = "{0} should be rejected for {1}")
+    @ParameterizedTest(name = "{0} should be rejected for {1} in {3}")
     @MethodSource("invalidPaths")
     @DisplayName("A path-based leftOperand should reject a parameter that is not a json-path")
-    void testInvalidPathIsRejected(String description, String operand, String path) {
-        MappingResult result = createMapper().mapOdrl(createPolicy(Map.of(operand, path)));
+    void testInvalidPathIsRejected(String description, String operand, String path,
+                                   EvaluationContext evaluationContext) {
+        MappingResult result = createMapper().mapOdrl(createPolicy(Map.of(operand, path)), evaluationContext);
 
         assertTrue(result.isFailed(), "An invalid json-path should fail the mapping.");
         assertTrue(result.getFailureReasons().stream().anyMatch(reason -> reason.contains(operand)),
@@ -252,9 +327,10 @@ class ParameterizedMappingTest {
         invalidPaths.put("a path with an empty segment", "$..sub");
         invalidPaths.put("a path without the root", "sub");
         invalidPaths.put("a path in bracket notation", "$.roles[0]");
-        return PATH_OPERANDS.stream()
-                .flatMap(operand -> invalidPaths.entrySet().stream()
-                        .map(entry -> Arguments.of(entry.getKey(), operand, entry.getValue())));
+        return Stream.of(EvaluationContext.values())
+                .flatMap(context -> PATH_OPERANDS.stream()
+                        .flatMap(operand -> invalidPaths.entrySet().stream()
+                                .map(entry -> Arguments.of(entry.getKey(), operand, entry.getValue(), context))));
     }
 
     /**
@@ -375,6 +451,51 @@ class ParameterizedMappingTest {
     }
 
     /**
+     * Verifies that a template declaring more format parameters than the policy fills fails the mapping, naming the
+     * key, instead of escaping as an {@link java.util.IllegalFormatException}.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("overdeclaredTemplates")
+    void testOverdeclaredTemplateFailsTheMapping(OdrlAttribute attribute, Map<String, Object> policy) {
+        MappingConfiguration configuration = new MappingConfiguration();
+        configuration.deepMerge(mappingConfiguration);
+        RegoMap testMethods = new RegoMap();
+        testMethods.put(OVERDECLARED, new RegoMethod("test.overdeclared as test_overdeclared", OVERDECLARED_TEMPLATE));
+        configuration.get(attribute).put(TEST_NAMESPACE, testMethods);
+
+        MappingResult result = createMapper(configuration).mapOdrl(policy);
+
+        assertTrue(result.isFailed(), "An overdeclared template should fail the mapping.");
+        assertTrue(result.getFailureReasons().stream().anyMatch(reason -> reason.contains(OVERDECLARED_KEY)),
+                "The failure should name the key of the template, but was: " + result.getFailureReasons());
+    }
+
+    static Stream<Arguments> overdeclaredTemplates() {
+        return Stream.of(
+                Arguments.of(OdrlAttribute.LEFT_OPERAND, createPolicy(Map.of(OVERDECLARED_KEY, BODY_VALUE_PATH))),
+                Arguments.of(OdrlAttribute.OPERATOR,
+                        createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH), OVERDECLARED_KEY, "3")),
+                Arguments.of(OdrlAttribute.TARGET, createTargetPolicy(OVERDECLARED_KEY, TARGET_ID)),
+                Arguments.of(OdrlAttribute.TARGET, createTargetPolicy(OVERDECLARED_KEY, Map.of("@id", TARGET_ID))));
+    }
+
+    /**
+     * Creates a policy with a single permission whose target is given under the given key.
+     */
+    private static Map<String, Object> createTargetPolicy(String targetKey, Object target) {
+        Map<String, Object> permission = new LinkedHashMap<>();
+        permission.put("odrl:assignee", Map.of("@id", "vc:any"));
+        permission.put("odrl:action", Map.of("@id", "odrl:use"));
+        permission.put(targetKey, target);
+
+        Map<String, Object> policy = new LinkedHashMap<>();
+        policy.put("@type", "odrl:Policy");
+        policy.put("odrl:uid", "urn:test:policy:parameterized");
+        policy.put("odrl:permission", permission);
+        return policy;
+    }
+
+    /**
      * Creates a policy with a single target refinement constraint, built from the given leftOperand fragment.
      */
     private static Map<String, Object> createPolicy(Map<String, Object> leftOperandFragment) {
@@ -406,6 +527,26 @@ class ParameterizedMappingTest {
         constraint.put("odrl:operator", Map.of("@id", operator));
         constraint.put("odrl:rightOperand", rightOperand);
         return constraint;
+    }
+
+    /**
+     * Creates the default policy with an {@code ovc:constraint} that also checks the credential subject type.
+     */
+    private static Map<String, Object> credentialSubjectTypePolicy() {
+        Map<String, Object> policy = createPolicy(Map.of(BODY_VALUE, BODY_VALUE_PATH));
+        permissionOf(policy).put("ovc:constraint", Map.of(
+                CREDENTIAL_VALUE, CREDENTIAL_COUNTRY_PATH,
+                "odrl:operator", "odrl:isAnyOf",
+                "odrl:rightOperand", List.of("DE", "AT"),
+                CREDENTIAL_SUBJECT_TYPE, "gx:LegalParticipant"));
+        return policy;
+    }
+
+    /**
+     * Creates the default policy, refined by the leftOperand referenced by id.
+     */
+    private static Map<String, Object> idPolicy(String leftOperand, String operator, Object rightOperand) {
+        return createPolicy(Map.of("odrl:leftOperand", Map.of("@id", leftOperand)), operator, rightOperand);
     }
 
     private static Map<String, Object> jwtLeftOperand(String path) {

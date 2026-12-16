@@ -139,6 +139,16 @@ public abstract class OdrlTest {
 		);
 	}
 
+	protected static final String PERMISSION_ALTERNATIVES_POLICY = "/examples/http/permission-alternatives.json";
+
+	public static Stream<Arguments> permissionAlternativeDecisions() {
+		return Stream.of(
+				Arguments.of(JWT_OTHER_ISSUER, true),
+				Arguments.of(JWT_TRUSTED_ISSUER, true),
+				Arguments.of("https://untrusted-issuer.org", false)
+		);
+	}
+
 	public static Stream<Arguments> validCombinations() throws JsonProcessingException {
 		return Stream.of(
 				Arguments.of(
@@ -382,6 +392,100 @@ public abstract class OdrlTest {
 		GenericJsonInput jsonInput = new GenericJsonInput();
 		jsonInput.setPayload(payload);
 		return jsonInput;
+	}
+
+	protected static final String TMF_JSON_EXAMPLES = "/examples/tmf-json/";
+
+	/**
+	 * Policy, {@code jsonInput} and expected decision for {@code POST /validate} in JSON evaluation mode.
+	 */
+	public static Stream<Arguments> jsonValidationDecisions() {
+		return Stream.of(
+				Arguments.of("named-identity-read.json", "read-named.json", true),
+				Arguments.of("named-identity-read.json", "read-other.json", false),
+				Arguments.of("named-identity-read.json", "use-named.json", false),
+				Arguments.of("named-identity-use.json", "use-named.json", true),
+				Arguments.of("named-identity-use.json", "use-other.json", false),
+				Arguments.of("named-identity-use.json", "read-named.json", true),
+				Arguments.of("credential-country.json", "credential-de.json", true),
+				Arguments.of("credential-country.json", "credential-fr.json", false),
+				Arguments.of("credential-country.json", "read-named.json", false),
+				Arguments.of("credential-type.json", "credential-de.json", true),
+				Arguments.of("credential-type.json", "claims-reader.json", false),
+				Arguments.of("jwt-roles.json", "claims-reader.json", true),
+				Arguments.of("jwt-roles.json", "token-reader.json", false),
+				Arguments.of("jwt-roles.json", "claims-writer.json", false),
+				Arguments.of("jwt-roles.json", "read-named.json", false),
+				Arguments.of("jwt-roles-or-identity.json", "read-named.json", true),
+				Arguments.of("jwt-roles-or-identity.json", "claims-writer.json", false),
+				Arguments.of("assignee-identity.json", "read-named.json", true),
+				Arguments.of("assignee-identity.json", "read-other.json", false),
+				Arguments.of("target-resource-id.json", "resource-42.json", true),
+				Arguments.of("target-resource-id.json", "resource-43.json", false),
+				Arguments.of("target-resource-id.json", "read-named.json", true),
+				Arguments.of("action-constraint-only.json", "credential-de.json", true),
+				Arguments.of("action-constraint-only.json", "credential-fr.json", false),
+				Arguments.of("action-constraint-only.json", "read-named.json", false),
+				// a missing subject makes the identity member of odrl:or false instead of the whole constraint undefined
+				Arguments.of("anonymous-read-or-named.json", "read-anonymous.json", true),
+				Arguments.of("anonymous-read-or-named.json", "use-named.json", true),
+				Arguments.of("anonymous-read-or-named.json", "use-anonymous.json", false),
+				Arguments.of("anonymous-read-or-named.json", "use-other.json", false),
+				// odrl:xone with a missing value is denied, even if its other member is true
+				Arguments.of("anonymous-read-xone-named.json", "read-anonymous.json", false),
+				Arguments.of("anonymous-read-xone-named.json", "use-named.json", true),
+				Arguments.of("anonymous-read-xone-named.json", "read-named.json", false),
+				// tmf:, odrl: and dome-op: vocabulary read from the payload's resource and action
+				Arguments.of("tmf-resource-type.json", "offering-read.json", true),
+				Arguments.of("tmf-resource-type.json", "catalog-create.json", false),
+				Arguments.of("tmf-lifecycle-launched.json", "offering-read.json", true),
+				Arguments.of("tmf-lifecycle-launched.json", "catalog-create.json", false),
+				Arguments.of("tmf-create.json", "catalog-create.json", true),
+				Arguments.of("tmf-create.json", "offering-read.json", false),
+				Arguments.of("odrl-read.json", "offering-read.json", true),
+				Arguments.of("odrl-read.json", "offering-write.json", false),
+				Arguments.of("odrl-use.json", "offering-read.json", true),
+				Arguments.of("odrl-use.json", "catalog-create.json", true),
+				Arguments.of("dome-owner-role.json", "offering-read.json", true),
+				Arguments.of("dome-owner-role.json", "catalog-create.json", false),
+				Arguments.of("dome-valid-until.json", "offering-read.json", true),
+				Arguments.of("dome-valid-until.json", "catalog-create.json", false)
+		);
+	}
+
+	/** TMForum access policy: read for DE/AT/CH credentials, use additionally for one did; standard ODRL actions. */
+	protected static final String TMF_ACCESS_POLICY = "tmf-access-policy.json";
+	/** {@link #TMF_ACCESS_POLICY} written with the {@code json:read}/{@code json:use} actions. */
+	protected static final String TMF_ACCESS_POLICY_JSON_ACTIONS = "tmf-access-policy-json-actions.json";
+
+	/**
+	 * TMForum access policy, payload action, credential country, whether the subject has an identity, and the decision.
+	 * {@code odrl:use} and {@code json:use} match any action, so {@code write} is allowed for the named subject only.
+	 */
+	public static Stream<Arguments> tmfAccessPolicyDecisions() {
+		return Stream.of(TMF_ACCESS_POLICY, TMF_ACCESS_POLICY_JSON_ACTIONS).flatMap(policy -> Stream.of(
+				Arguments.of(policy, "read", "DE", true, true),
+				Arguments.of(policy, "read", "DE", false, true),
+				Arguments.of(policy, "read", "FR", true, false),
+				Arguments.of(policy, "read", "FR", false, false),
+				Arguments.of(policy, "use", "DE", true, true),
+				Arguments.of(policy, "use", "DE", false, false),
+				Arguments.of(policy, "use", "FR", true, false),
+				Arguments.of(policy, "use", "FR", false, false),
+				Arguments.of(policy, "write", "DE", true, true),
+				Arguments.of(policy, "write", "DE", false, false)
+		));
+	}
+
+	/**
+	 * Policy and {@code jsonInput} that cannot be mapped, with a fragment the {@code 400} error message has to contain.
+	 */
+	public static Stream<Arguments> unmappableJsonPolicies() {
+		return Stream.of(
+				Arguments.of("unmappable-action.json", "read-named.json", "json:teleport"),
+				Arguments.of("misspelled-assignee.json", "use-named.json", "odrl:asignee"),
+				Arguments.of("misspelled-constraint.json", "use-named.json", "odrl:constrant")
+		);
 	}
 
 	/**

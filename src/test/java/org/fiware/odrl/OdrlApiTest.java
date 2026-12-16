@@ -306,6 +306,26 @@ public class OdrlApiTest extends OdrlTest {
         assertEquals(expectedDecision, response.readEntity(Boolean.class), "The policy decision is not the expected one.");
     }
 
+    /**
+     * Evaluates a policy with two permissions in OPA: holding either one of them permits, holding none denies.
+     */
+    @ParameterizedTest
+    @MethodSource("permissionAlternativeDecisions")
+    public void testPermissionsAreAlternatives(String issuer, boolean expectedDecision) throws IOException {
+        Request request = new Request();
+        request.setHttp(getRequest(issuer, JWT_TARGET_PATH, "GET"));
+        KongOpaInput kongOpaInput = new KongOpaInput();
+        kongOpaInput.setRequest(request);
+
+        createAndAssertPolicies(List.of(PERMISSION_ALTERNATIVES_POLICY));
+        Map<String, Object> opaInputRequest = objectMapper.convertValue(kongOpaInput, new TypeReference<Map<String, Object>>() {
+        });
+
+        Response response = queryApi.postSimpleQuery(opaInputRequest, true);
+        assertEquals(200, response.getStatus(), "The query should have been successfully evaluated.");
+        assertEquals(expectedDecision, response.readEntity(Boolean.class), "The policy decision is not the expected one.");
+    }
+
     public String assertValidPolicy(Response policyResponse) {
         return assertValidPolicy("policy", policyResponse);
     }

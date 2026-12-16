@@ -2,58 +2,67 @@
   "action": {
     "odrl": {
       "modify": {
-        "description": "Checks if the given http-request is a modification(e.g. of type PATCH).",
+        "description": "Checks if the given http-request is a modification(e.g. of type PATCH), or, with jsonInput, if the payload's action is modify or write.",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_modification(helper.http_part)"
+        "regoMethod": "odrl_action.is_modification(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_modification_from_payload(generic.payload)"
       },
       "delete": {
-        "description": "Checks if the given http-request is a deletion(e.g. of type DELETE).",
+        "description": "Checks if the given http-request is a deletion(e.g. of type DELETE), or, with jsonInput, if the payload's action is delete.",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_deletion(helper.http_part)"
+        "regoMethod": "odrl_action.is_deletion(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_deletion_from_payload(generic.payload)"
       },
       "read": {
-        "description": "Checks if the given http-request is a read(e.g. of type GET).",
+        "description": "Checks if the given http-request is a read(e.g. of type GET), or, with jsonInput, if the payload's action is read.",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_read(helper.http_part)"
+        "regoMethod": "odrl_action.is_read(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_read_from_payload(generic.payload)"
       },
       "use": {
-        "description": "Checks if the given http-request is a general usage(e.g. of type DELETE/GET/POST/PUT/PATCH).",
+        "description": "Checks if the given http-request is a general usage(e.g. of type DELETE/GET/POST/PUT/PATCH), or, with jsonInput, if the payload's action is any of read, write, create, delete, use and modify.",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_use(helper.http_part)"
+        "regoMethod": "odrl_action.is_use(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_use_from_payload(generic.payload)"
       }
     },
     "dome-op": {
       "modify": {
-        "description": "Checks if the given http-request is a general usage(e.g. of type DELETE/GET/POST/PUT/PATCH).",
+        "description": "Checks if the given http-request is a general usage(e.g. of type DELETE/GET/POST/PUT/PATCH), or, with jsonInput, if the payload's action is modify or write.",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_modification(helper.http_part)"
+        "regoMethod": "odrl_action.is_modification(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_modification_from_payload(generic.payload)"
       },
       "write": {
-        "description": "Checks if the given http-request is a write request(e.g. of type DELETE/GET/POST/PUT/PATCH).",
+        "description": "Checks if the given http-request is a write request(e.g. of type DELETE/GET/POST/PUT/PATCH), or, with jsonInput, if the payload's action is modify or write.",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_modification(helper.http_part)"
+        "regoMethod": "odrl_action.is_modification(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_modification_from_payload(generic.payload)"
       },
       "read": {
-        "description": "Checks if the given http-request is a read(e.g. of type GET).",
+        "description": "Checks if the given http-request is a read(e.g. of type GET), or, with jsonInput, if the payload's action is read.",
         "regoPackage": "odrl.action as odrl_action",
-        "regoMethod": "odrl_action.is_read(helper.http_part)"
+        "regoMethod": "odrl_action.is_read(helper.http_part)",
+        "jsonRegoMethod": "odrl_action.is_read_from_payload(generic.payload)"
       },
       "create": {
-        "description": "Checks if the given http-request is a creation(e.g. of type POST).",
+        "description": "Checks if the given http-request is a creation(e.g. of type POST), or, with jsonInput, if the payload's action is create.",
         "regoPackage": "dome.action as dome_action",
-        "regoMethod": "dome_action.is_creation(helper.http_part)"
+        "regoMethod": "dome_action.is_creation(helper.http_part)",
+        "jsonRegoMethod": "dome_action.is_creation_from_payload(generic.payload)"
       }
     },
     "tmf": {
       "create": {
-        "description": "Checks if the given http-request is a creation(e.g. of type POST).",
+        "description": "Checks if the given http-request is a creation(e.g. of type POST), or, with jsonInput, if the payload's action is create.",
         "regoPackage": "tmf.action as tmf_action",
-        "regoMethod": "tmf_action.is_creation(helper.http_part)"
+        "regoMethod": "tmf_action.is_creation(helper.http_part)",
+        "jsonRegoMethod": "tmf_action.is_creation_from_payload(generic.payload)"
       }
     },
     "ngsild": {
       "create": {
-        "description": "Checks if the given http-request is a creation(e.g. of type POST).",
+        "description": "Checks if the given http-request is a creation(e.g. of type POST). HTTP only: NGSI-LD requests are evaluated at the gateway, not via jsonInput.",
         "regoPackage": "ngsild.action as ngsild_action",
         "regoMethod": "ngsild_action.is_creation(helper.http_part)"
       }
@@ -210,7 +219,8 @@
       "currentParty": {
         "description": "Returns the current party, e.g. the issuer of the provided credential.",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.current_party(helper.verifiable_credential)"
+        "regoMethod": "dome_lo.current_party(helper.verifiable_credential)",
+        "jsonRegoMethod": "dome_lo.current_party(generic.verifiable_credential)"
       }
     }
   },
@@ -228,9 +238,10 @@
         "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       },
       "jwtValue": {
-        "description": "Returns the value of the claim at the given json-path (e.g. $.realm_access.roles) from the bearer jwt of the http-request. The jwt is only decoded: neither its signature nor exp/nbf are checked, so the gateway has to verify it.",
+        "description": "Returns the value of the claim at the given json-path (e.g. $.realm_access.roles) from the bearer jwt of the http-request. The jwt is only decoded: neither its signature nor exp/nbf are checked, so the gateway has to verify it. With jsonInput, the claims are read from subject.claims, which the caller of /validate has to take from a verified token.",
         "regoPackage": "http.leftOperand as http_lo",
         "regoMethod": "http_lo.jwt_value(helper.decoded_token_payload, %s)",
+        "jsonRegoMethod": "http_lo.jwt_value(generic.decoded_token_payload, %s)",
         "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       }
     },
@@ -238,17 +249,20 @@
       "role": {
         "description": "Retrieves the role from a verifiable credential for the organization running the PAP. Role needs to be contained in the json as roles[{target:id, names:[role1,role2]}]",
         "regoPackage": "vc.leftOperand as vc_lo",
-        "regoMethod": "vc_lo.role(helper.verifiable_credential, helper.organization_did)"
+        "regoMethod": "vc_lo.role(helper.verifiable_credential, helper.organization_did)",
+        "jsonRegoMethod": "vc_lo.role(generic.verifiable_credential, generic.organization_did)"
       },
       "currentParty": {
         "description": "Returns the current party, e.g. the issuer of the provided credential.",
         "regoPackage": "vc.leftOperand as vc_lo",
-        "regoMethod": "vc_lo.current_party(helper.verifiable_credential)"
+        "regoMethod": "vc_lo.current_party(helper.verifiable_credential)",
+        "jsonRegoMethod": "vc_lo.current_party(generic.verifiable_credential)"
       },
       "type": {
         "description": "Returns the type of the provided credential.",
         "regoPackage": "vc.leftOperand as vc_lo",
-        "regoMethod": "vc_lo.types(helper.verifiable_credential)"
+        "regoMethod": "vc_lo.types(helper.verifiable_credential)",
+        "jsonRegoMethod": "vc_lo.types(generic.verifiable_credential)"
       }
     },
     "ngsi-ld": {
@@ -284,49 +298,56 @@
       "role": {
         "description": "Retrieves the role from a verifiable credential for the organization running the PAP. Role needs to be contained in the json as roles[{target:id, names:[role1,role2]}]",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.role(helper.verifiable_credential, helper.organization_did)"
+        "regoMethod": "dome_lo.role(helper.verifiable_credential, helper.organization_did)",
+        "jsonRegoMethod": "dome_lo.role(generic.verifiable_credential, generic.organization_did)"
       },
       "currentParty": {
         "description": "Returns the current party, e.g. the issuer of the provided credential.",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.current_party(helper.verifiable_credential)"
+        "regoMethod": "dome_lo.current_party(helper.verifiable_credential)",
+        "jsonRegoMethod": "dome_lo.current_party(generic.verifiable_credential)"
       },
       "relatedParty": {
-        "description": "Returns the related party from the targeted TMForum Entity. Retrieves the entity from the request's target.",
+        "description": "Returns the related party from the targeted TMForum Entity. Retrieves the entity from the request's target. HTTP only: the entity is fetched from the request path.",
         "regoPackage": "dome.leftOperand as dome_lo",
         "regoMethod": "dome_lo.related_party(helper.http_part)"
       },
       "owner": {
-        "description": "Returns the related party with role `Owner` from the list of related parties.",
+        "description": "Returns the related party with role `Owner` from the list of related parties. HTTP only: the entity is fetched from the request path.",
         "regoPackage": "dome.leftOperand as dome_lo",
         "regoMethod": "dome_lo.owner(dome_lo.related_party(helper.http_part))"
       },
       "relatedParty_role": {
-        "description": "Returns the role of the related party.",
+        "description": "Returns the role of the related party. With jsonInput, returns the list of roles of the entity's relatedParty entries, so use odrl:hasPart instead of odrl:isAnyOf.",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.related_party_role(helper.entity)"
+        "regoMethod": "dome_lo.related_party_role(helper.entity)",
+        "jsonRegoMethod": "dome_lo.related_party_roles(generic.resource_entity)"
       },
       "validFor_startDateTime": {
         "description": "Returns the start of validity for a given entity.",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.valid_for_start_date_time(helper.entity)"
+        "regoMethod": "dome_lo.valid_for_start_date_time(helper.entity)",
+        "jsonRegoMethod": "dome_lo.valid_for_start_date_time(generic.resource_entity)"
       },
       "validFor_endDateTime": {
         "description": "Returns the end of validity for a given entity.",
         "regoPackage": "dome.leftOperand as dome_lo",
-        "regoMethod": "dome_lo.valid_for_end_date_time(helper.entity)"
+        "regoMethod": "dome_lo.valid_for_end_date_time(helper.entity)",
+        "jsonRegoMethod": "dome_lo.valid_for_end_date_time(generic.resource_entity)"
       }
     },
     "tmf": {
       "lifecycleStatus": {
         "description": "Returns the current lifeCycleStatus for a requested TMF-Entity.",
         "regoPackage": "tmf.leftOperand as tmf_lo",
-        "regoMethod": "tmf_lo.life_cycle_status(helper.entity)"
+        "regoMethod": "tmf_lo.life_cycle_status(helper.entity)",
+        "jsonRegoMethod": "tmf_lo.life_cycle_status(generic.resource_entity)"
       },
       "resource": {
         "description": "Returns the type for a requested TMF-Resource.",
         "regoPackage": "tmf.leftOperand as tmf_lo",
-        "regoMethod": "tmf_lo.resource_type(helper.http_part)"
+        "regoMethod": "tmf_lo.resource_type(helper.http_part)",
+        "jsonRegoMethod": "tmf_lo.resource_type_from_payload(generic.payload)"
       }
     },
     "ovc": {
@@ -334,6 +355,7 @@
         "description": "Retrieves the claim from the incoming Verifiable Credential by its Json-Path.",
         "regoPackage": "gaiax.leftOperand as gaia_x_lo",
         "regoMethod": "gaia_x_lo.getClaim(helper.verifiable_credential,%s)",
+        "jsonRegoMethod": "gaia_x_lo.getClaim(generic.verifiable_credential,%s)",
         "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       }
     },
@@ -379,7 +401,8 @@
       "assignee": {
         "description": "Is the incoming User-ID the same as the given ID.",
         "regoPackage": "odrl.assignee as odrl_assignee",
-        "regoMethod": "odrl_assignee.is_user(helper.issuer,%s)"
+        "regoMethod": "odrl_assignee.is_user(helper.issuer,%s)",
+        "jsonRegoMethod": "odrl_assignee.is_user(generic.identity,%s)"
       }
     },
     "vc": {
@@ -391,9 +414,9 @@
     },
     "json": {
       "assignee": {
-        "description": "Checks if the subject in the JSON payload matches the given ID.",
+        "description": "Checks that the identity of the subject in the JSON input is equal to the given ID.",
         "regoPackage": "odrl.assignee as odrl_assignee",
-        "regoMethod": "odrl_assignee.is_user(generic.subject,%s)"
+        "regoMethod": "odrl_assignee.is_user(generic.identity,%s)"
       },
       "any": {
         "description": "Allows access for any requesting user in a JSON evaluation context.",
@@ -407,29 +430,31 @@
       "uid": {
         "description": "Checks that the request target is equal to the given id.",
         "regoPackage": "odrl.target as odrl_target",
-        "regoMethod": "odrl_target.is_target(helper.target,%s)"
+        "regoMethod": "odrl_target.is_target(helper.target,%s)",
+        "jsonRegoMethod": "odrl_target.is_target(generic.target,%s)"
       },
       "target": {
         "description": "Checks that the request target is equal to the given id.",
         "regoPackage": "odrl.target as odrl_target",
-        "regoMethod": "odrl_target.is_target(helper.target,%s)"
+        "regoMethod": "odrl_target.is_target(helper.target,%s)",
+        "jsonRegoMethod": "odrl_target.is_target(generic.target,%s)"
       }
     },
     "json": {
       "uid": {
-        "description": "Checks that the target field in the JSON payload is equal to the given id.",
+        "description": "Checks that the payload's target field (or, if absent, its resource id) is equal to the given id.",
         "regoPackage": "odrl.target as odrl_target",
         "regoMethod": "odrl_target.is_target(generic.target,%s)"
       },
       "target": {
-        "description": "Checks that the target field in the JSON payload is equal to the given id.",
+        "description": "Checks that the payload's target field (or, if absent, its resource id) is equal to the given id.",
         "regoPackage": "odrl.target as odrl_target",
         "regoMethod": "odrl_target.is_target(generic.target,%s)"
       },
       "payloadTarget": {
-        "description": "Checks that a target extracted from a dot-notation path in the JSON payload is equal to the given id.",
+        "description": "Deprecated alias of json:target: checks that the payload's target field (or, if absent, its resource id) is equal to the given id.",
         "regoPackage": "odrl.target as odrl_target",
-        "regoMethod": "odrl_target.is_target(generic.get_value(%s),%s)"
+        "regoMethod": "odrl_target.is_target(generic.target,%s)"
       }
     }
   },
@@ -443,7 +468,8 @@
       "credentialSubjectType": {
         "description": "Checks that the provided Verifiable Credentials subject type is equal to the provided one.",
         "regoPackage": "gaiax.constraint as gaia_x_constraint",
-        "regoMethod": "gaia_x_constraint.credentialSubjectType(helper.verifiable_credential,%s)"
+        "regoMethod": "gaia_x_constraint.credentialSubjectType(helper.verifiable_credential,%s)",
+        "jsonRegoMethod": "gaia_x_constraint.credentialSubjectType(generic.verifiable_credential,%s)"
       }
     }
   }

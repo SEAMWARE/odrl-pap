@@ -1,15 +1,17 @@
 package system
 
-import dome.leftOperand
-import odrl.operator
-import helper.req
-import dome.action
 import rego.v1
+import data.utils.helper as helper
+import data.utils.generic as generic
+import data.dome.action as dome_action
+import data.dome.leftOperand as dome_lo
+import data.odrl.operator as odrl_operator
+import data.odrl.operand as odrl_operand
 
-default allow := false
+default is_allowed := false
 
-allow if {
-is_creation(helper.req.request())
-has_part_operator(role(helper.req.credential()),"seller")
-and_sequence_operand([eq_operator(related_party(helper.reg.entity()),current_party(helper.req.credential())),eq_operator(related_party_role(helper.reg.entity()),"Owner")])
+is_allowed if {
+dome_action.is_creation(helper.http_part)
+odrl_operator.has_part_operator(dome_lo.role(helper.verifiable_credential, helper.organization_did),"seller")
+odrl_operand.and_sequence_operand([true in [member_result | member_result := odrl_operator.eq_operator(dome_lo.related_party(helper.http_part),dome_lo.current_party(helper.verifiable_credential))],true in [member_result | member_result := odrl_operator.eq_operator(dome_lo.related_party_role(helper.entity),"Owner")]])
 }

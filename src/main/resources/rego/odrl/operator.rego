@@ -69,6 +69,7 @@ default n_eq_operator(leftOperand, rightOperand) := false
 n_eq_operator(leftOperand, rightOperand) if leftOperand != rightOperand
 
 ## odrl:regex
+# check that the leftOperand matches the regular expression given as rightOperand
 default regex_operator(leftOperand, rightOperand) := false
 regex_operator(leftOperand, rightOperand) if regex.match(rightOperand, leftOperand)
 

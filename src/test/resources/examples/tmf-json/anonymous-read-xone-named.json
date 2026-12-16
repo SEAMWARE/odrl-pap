@@ -1,0 +1,39 @@
+{
+  "@context": {
+    "odrl": "http://www.w3.org/ns/odrl/2/",
+    "json": "https://odrl-pap.io/json#"
+  },
+  "@id": "urn:example:policy:tmf-json-anonymous-read-xone-named",
+  "@type": "odrl:Policy",
+  "odrl:permission": {
+    "odrl:action": {
+      "@id": "json:use"
+    },
+    "odrl:constraint": {
+      "@type": "odrl:LogicalConstraint",
+      "odrl:xone": {
+        "@list": [
+          {
+            "@type": "odrl:Constraint",
+            "json:payloadValue": "$.action",
+            "odrl:operator": {
+              "@id": "odrl:eq"
+            },
+            "odrl:rightOperand": "read"
+          },
+          {
+            "@type": "odrl:Constraint",
+            "json:subjectValue": "$.identity",
+            "odrl:operator": {
+              "@id": "odrl:isAnyOf"
+            },
+            "odrl:rightOperand": [
+              "did:web:a.example.org",
+              "did:web:c.example.org"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

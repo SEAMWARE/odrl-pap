@@ -11,7 +11,7 @@ import { request as __request } from '../core/request';
 export class UiService {
     /**
      * Validates a policy against an HTTP test request or an arbitrary JSON payload
-     * Validates a policy by evaluating it against a provided input. Two input modes are supported (mutually exclusive): (1) HTTP mode — provide a `testRequest` with method, host, path, etc. for evaluating policies that target HTTP API gateway requests. (2) JSON mode — provide a `jsonInput` with an arbitrary JSON `payload` and optional `subject` for evaluating policies against non-HTTP data. The policy's own JSON-LD context determines which evaluation path is used. Existing requests that only supply `testRequest` continue to work unchanged.
+     * Validates a policy by evaluating it against a provided input. Two input modes are supported (mutually exclusive): (1) HTTP mode — provide a `testRequest` with method, host, path, etc. for evaluating policies that target HTTP API gateway requests. (2) JSON mode — provide a `jsonInput` with an arbitrary JSON `payload` and optional `subject` for evaluating policies against non-HTTP data. `jsonInput` selects JSON evaluation; otherwise `testRequest` is used, and the policy is translated for the selected mode. Existing requests that only supply `testRequest` continue to work unchanged.
      *
      * @param requestBody
      * @returns ValidationResponse Validation result
@@ -25,6 +25,9 @@ export class UiService {
             url: '/validate',
             body: requestBody,
             mediaType: 'application/json',
+            errors: {
+                400: `The policy cannot be translated to rego, e.g. it uses a key without a mapping. \`message\` lists the reasons.`,
+            },
         });
     }
     /**

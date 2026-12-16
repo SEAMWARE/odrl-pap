@@ -49,9 +49,11 @@ The backend does not read the target only from `odrl:target`. `OdrlMapper` looks
 
 | Key | Rule |
 |---|---|
-| `odrl:target`, `odrl:uid` | `odrl_target.is_target(helper.target, id)` |
+| `odrl:target`, `odrl:uid` | `odrl_target.is_target(helper.target, id)`; with `jsonInput`: `odrl_target.is_target(generic.target, id)` |
 | `json:target`, `json:uid` | `odrl_target.is_target(generic.target, id)` |
-| `json:payloadTarget` | `odrl_target.is_target(generic.get_value(%s), %s)` |
+| `json:payloadTarget` | Deprecated alias of `json:target`: `odrl_target.is_target(generic.target, id)` |
+
+`generic.target` is the payload's `target` field, or, if absent, the payload's `resource.id`.
 
 The target editor therefore treats the key as part of the value:
 
@@ -59,8 +61,6 @@ The target editor therefore treats the key as part of the value:
 - **Select from available targets** shows the options from `/mappings` (`mappings.targets`). The chosen option is the key; the text field is the value. Changing the option moves the value to the new key.
 - Only one target key is kept in the permission: writing a key removes the other target keys. If the key does not change, the position of the key in the object is preserved.
 - A permission loaded with a non-plain target key (for example `json:uid`) opens in *Select* mode with the option and value filled in. The Summary shows the target for any of these keys.
-
-`json:payloadTarget` consumes two format arguments in `mapping.json`; `OdrlMapper.mapStringTarget` supplies one.
 
 Implementation: `utils/target.ts` (`findTargetKey`, `writeTarget`, `isPlainTargetKey`), `components/TargetEditor.tsx` (`targetKey` prop, `setTarget(value, key?)`).
 

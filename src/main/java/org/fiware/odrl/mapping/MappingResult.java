@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -22,10 +22,10 @@ public class MappingResult {
     private boolean failed = false;
     private final List<String> failureReasons = new ArrayList<>();
 
-    private final Set<String> imports = new HashSet<>();
+    private final Set<String> imports = new LinkedHashSet<>();
 
-    // set default allow := false
-    private final Set<String> rules = new HashSet<>();
+    /** Alternative rule bodies; the policy allows if all rules of any one group hold. */
+    private final List<Set<String>> ruleGroups = new ArrayList<>();
 
     @Getter
     @Setter
@@ -46,14 +46,23 @@ public class MappingResult {
     /** Rego v1 import required by all generated policies. */
     private static final String REGO_V1_IMPORT = "import rego.v1";
 
+    /** Denies whenever no rule group holds, so that {@code is_allowed} is never undefined. */
+    public static final String DEFAULT_DENY = "default is_allowed := false";
+
+    private static final String RULE_HEAD = "is_allowed if {";
+    private static final String RULE_END = "}";
+
     public MappingResult() {
         imports.add(REGO_V1_IMPORT);
         imports.add(HELPER_UTILS_IMPORT);
         imports.add(GENERIC_UTILS_IMPORT);
     }
 
+    /**
+     * Records a failure. Without parameters the reason is taken verbatim, since it may carry {@code %} from the policy.
+     */
     public MappingResult addFailure(String reason, String... parameters) {
-        failureReasons.add(String.format(reason, parameters));
+        failureReasons.add(parameters.length == 0 ? reason : String.format(reason, parameters));
         failed = true;
         return this;
     }
@@ -67,8 +76,20 @@ public class MappingResult {
         return this;
     }
 
+    /**
+     * Starts a new alternative; rules added afterwards are and-ed with each other, but or-ed with earlier groups.
+     */
+    public MappingResult startRuleGroup() {
+        ruleGroups.add(new LinkedHashSet<>());
+        return this;
+    }
+
+    /** Adds the rule to the current group, starting the first group if none exists. */
     public MappingResult addRule(String rule) {
-        rules.add(rule);
+        if (ruleGroups.isEmpty()) {
+            startRuleGroup();
+        }
+        ruleGroups.get(ruleGroups.size() - 1).add(rule);
         return this;
     }
 
@@ -80,9 +101,15 @@ public class MappingResult {
         regoJoiner.add("");
         imports.forEach(regoJoiner::add);
         regoJoiner.add("");
-        regoJoiner.add("is_allowed if {");
-        rules.forEach(regoJoiner::add);
-        regoJoiner.add("}");
+        regoJoiner.add(DEFAULT_DENY);
+        ruleGroups.stream()
+                .filter(group -> !group.isEmpty())
+                .forEach(group -> {
+                    regoJoiner.add("");
+                    regoJoiner.add(RULE_HEAD);
+                    group.forEach(regoJoiner::add);
+                    regoJoiner.add(RULE_END);
+                });
 
         return regoJoiner.toString();
     }

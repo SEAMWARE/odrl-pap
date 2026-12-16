@@ -1,9 +1,10 @@
 package org.fiware.odrl.jsonld;
 
 /**
- * Represents the evaluation context for a policy, determined by inspecting
- * the policy's JSON-LD namespaces. The evaluation context controls how the
- * validation input is structured and which rego helpers are invoked.
+ * Represents the evaluation context for a policy. {@code POST /validate} selects
+ * {@link #JSON} when the request carries a {@code jsonInput}, {@link #HTTP} otherwise.
+ * The context controls how the validation input is structured and which rego
+ * methods the mapper emits.
  *
  * <ul>
  *   <li>{@link #HTTP} — the default; wraps a {@code TestRequest} as
@@ -15,20 +16,19 @@ package org.fiware.odrl.jsonld;
  * </ul>
  *
  * <p>This enum is <em>not</em> related to the {@link org.fiware.odrl.Pep} enum,
- * which selects the API gateway type. Evaluation context routing is driven
- * entirely by the policy's own JSON-LD context / namespace usage.</p>
+ * which selects the API gateway type.</p>
  */
 public enum EvaluationContext {
 
     /**
-     * HTTP request evaluation context (default). Policies use HTTP-oriented
-     * namespaces (e.g., {@code odrl:read}, {@code http:isInPath}).
+     * HTTP request evaluation context (default), used for gateway evaluation
+     * and whenever no {@code jsonInput} is given.
      */
     HTTP,
 
     /**
-     * Generic JSON payload evaluation context. Policies use the {@code json:}
-     * namespace (e.g., {@code json:read}, {@code json:payloadValue}).
+     * Generic JSON payload evaluation context, used when a {@code jsonInput}
+     * is given.
      */
     JSON
 }

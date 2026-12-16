@@ -36,10 +36,18 @@ owner(related_party) := o_id if {
 # return the role from the related party of an entity
 related_party_role(entity) := related_party(entity).role
 
+## dome-op:relatedParty_role
+# return the roles of all related parties of a given (jsonInput) entity
+related_party_roles(entity) := [rp.role | some rp in entity.relatedParty]
+
 ## dome-op:validFor_endDateTime
-# return the end of the validity of an entity
-valid_for_end_date_time(entity) := time.parse_rfc3339_ns(entity.validFor.endDataTime)
+# return the end of the validity of an entity in ns, read from the TMF field endDateTime, else from endDataTime
+valid_for_end_date_time(entity) := time.parse_rfc3339_ns(date_time) if {
+	date_time := entity.validFor.endDateTime
+} else := time.parse_rfc3339_ns(entity.validFor.endDataTime)
 
 ## dome-op:validFor_startDateTime
-# return the start of the validity of an entity
-valid_for_start_date_time(entity) := time.parse_rfc3339_ns(entity.validFor.startDataTime)
+# return the start of the validity of an entity in ns, read from the TMF field startDateTime, else from startDataTime
+valid_for_start_date_time(entity) := time.parse_rfc3339_ns(date_time) if {
+	date_time := entity.validFor.startDateTime
+} else := time.parse_rfc3339_ns(entity.validFor.startDataTime)
