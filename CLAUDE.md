@@ -87,7 +87,11 @@ src/test/
 
 # Run with dev mode
 ./mvnw quarkus:dev
+
+# Rego unit tests (CI uses OPA 1.12.3; *_test.rego next to each module)
+opa test src/main/resources/rego
 ```
+`OdrlApiTest` starts an OPA testcontainer and evaluates generated rego via `queryApi.postSimpleQuery` (see `testJwtValueWithMissingClaimInLogicalConstraint`); `GenericJsonValidationTest` maps policies with a hand-built `OdrlMapper`, no Quarkus.
 
 ## Backend Service Endpoints (fully implemented)
 The backend supports service-level policy management via `ServiceResource.java`:
@@ -115,6 +119,8 @@ Reserved service IDs: `policy`, `data`, `methods`. Reserved policy ID: `main`.
 - JSON-LD pipeline: expand -> compact (using compaction-context.jsonld) before ODRL mapping
 - Test examples: each has a `_NNNN.json` (ODRL policy) and `NNNN.rego` (expected rego output)
 - Lombok `@Slf4j` for logging; `@ApplicationScoped` / `@RequestScoped` CDI scoping
+- Doc density: Javadoc on public classes/methods, usually 1-3 lines (older code still carries `@param`/`@return`; don't add new ones). Rego functions get `## odrl:<term>` + one `# <description>` line; `rego/odrl/operator.rego` descriptions have counterparts in `mapping.json` (`description`) and in the operator table in `doc/REGO.md`
+- Rego tests: `test_<function>_<case> if { ... }` in `*_test.rego`, package `<pkg>_test`
 
 ## Important Files
 - `api/odrl.yaml` - OpenAPI spec (source of truth for API models)
