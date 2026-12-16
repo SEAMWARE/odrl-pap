@@ -886,7 +886,6 @@ components:
       required:
         - name
         - odrl
-        - placeholders
       properties:
         name:
           type: string
@@ -903,7 +902,9 @@ components:
             "Allow read access to {{RESOURCE_ID}} for users in role {{ROLE}}"
         placeholders:
           type: array
-          description: List of placeholder definitions used in the ODRL skeleton and natural language text
+          description: >
+            List of placeholder definitions used in the ODRL skeleton and natural language
+            text. Optional: a template without placeholders is a fixed policy.
           items:
             $ref: '#/components/schemas/TemplatePlaceholder'
     Template:
