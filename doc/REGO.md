@@ -49,6 +49,12 @@ A top-level constraint with a missing value is always `false`, also for `odrl:ne
 The rego is generated when a policy is saved. Policies saved before this behaviour was introduced keep the old
 behaviour, where a missing value made the whole logical constraint `false`, until they are saved again.
 
+## Set operators
+
+`odrl:isAllOf`, `odrl:isAnyOf` (and its alias `odrl:anyOf`) and `odrl:isNoneOf` treat a single value as a
+one-element list. JSON-LD compaction turns `"odrl:rightOperand": ["a"]` into `"a"`, so both forms behave the
+same. This lives in the rego library, so it also applies to already stored policies without saving them again.
+
 ## dome
 
 | ODRL Class | ODRL Key | Rego-Method | Description |
@@ -75,9 +81,9 @@ behaviour, where a missing value made the whole logical constraint `false`, unti
 | operator | odrl:hasPart | default | check that the rightOperand is in the leftOperand |
 | operator | odrl:gt | default | check that the leftOperand is greater than the rightOperand |
 | operator | odrl:gteq | default | check that the leftOperand is greater or equal to the rightOperand |
-| operator | odrl:isAllOf | default | check that the given sets are equal |
-| operator | odrl:isAnyOf | default | check that the leftOperand is contained in the rightOperand set |
-| operator | odrl:isNoneOf | default | check that the leftOperand is not contained in the rightOperand set |
+| operator | odrl:isAllOf | default | check that the given sets are equal, ignoring order; a single value counts as a one-element set |
+| operator | odrl:isAnyOf | default | check that the leftOperand is contained in the rightOperand set; a single value counts as a one-element set |
+| operator | odrl:isNoneOf | default | check that the leftOperand is not contained in the rightOperand set; a single value counts as a one-element set |
 | operator | odrl:isPartOf | default | check that the rightOperand is contained in the leftOperand set |
 | operator | odrl:lt | default | check that the leftOperand is less than the rightOperand |
 | operator | odrl:lteq | default | check that the leftOperand is less or equal to the rightOperand |
