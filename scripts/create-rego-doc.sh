@@ -3,7 +3,7 @@
 # generates the documenatation for the rego methods, based on their doc.
 # Every method should have:
 #  - first a line with all its ODRL-Keys, prefixed with `## `
-#  - second a line with the method documentation
+#  - then one or more lines with the method documentation, each prefixed with `# `
 #  - the method itself
 
 resource_folder="src/main/resources/"
@@ -36,13 +36,14 @@ for rego_file in $(find $resource_folder -name "*.rego" -type f); do
     if [[ $current_line == \#\#* ]] ;
     then
       odrl_key=$(echo "${current_line#"## "}")
+      # the description may span several "# " lines; the method follows them
       j=$((i+1))
-      k=$((i+2))
-      doc_line="${line_array[$j]}"
-      doc=$(echo "${doc_line#"# "}")
-      method_line="${line_array[$k]}"
-      readarray -d " " -t methodarr <<< "$method_line"
-      method="${methodarr[0]}"
+      doc=""
+      while [[ "${line_array[$j]}" == \#\ * ]]; do
+        doc="${doc:+$doc }${line_array[$j]#"# "}"
+        j=$((j+1))
+      done
+      method=$(echo "${line_array[$j]}" | sed -E 's/^default //; s/ (:?=|if|\{).*$//')
       echo "| $class | $odrl_key | $method | $doc |" >> $rego_doc_file
     fi
   done

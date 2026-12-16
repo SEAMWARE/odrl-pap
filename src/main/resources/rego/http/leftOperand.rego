@@ -13,7 +13,7 @@ path(http_part) := path if {
 body_value(body, value_path) := _value_at_path(body, value_path)
 
 ## http:jwtValue
-# retrieves the value of the claim at the given path from the decoded jwt of the request.
+# retrieves the value of the claim at the given path from the decoded jwt of the request. With jsonInput, the claims are generic.decoded_token_payload (subject.claims).
 jwt_value(token_payload, claim_path) := _value_at_path(token_payload, claim_path)
 
 # value of the json document at the given "$.a.b" path, undefined if the path does not exist.

@@ -17,6 +17,8 @@ It uses the following architecture:
     - [Getting familiar with policies](#getting-familiar-with-policies)
     - [Try out some policies](#try-out-some-policies)
     - [Gaia-X ODRL-Profile](#gaia-x-odrl-profile)
+    - [Reading claims from the JWT](#reading-claims-from-the-jwt-httpjwtvalue)
+    - [Evaluating a JSON input](#evaluating-a-json-input-validate-with-jsoninput)
 - [Configuration](#configuration)
 - [Creating a native executable](#creating-a-native-executable)
 
@@ -79,7 +81,15 @@ packages:
 * [dome](./src/main/resources/rego/dome): In order to support the DOME use-case, a number of DOME-specific methods is
   provided. Check the individual method files for details.
 
-See the [method-documentation](./doc/REGO.md) for all available methods.
+See the [method-documentation](./doc/REGO.md) for all available methods, and [POLICIES.md](./doc/POLICIES.md) for how
+policies are evaluated.
+
+> **Upgrade note: several permissions are alternatives.** A request is allowed if any one permission of the policy
+> allows it, and denied if none does (`default is_allowed := false`). The same holds for the policies of an `@graph`.
+> Earlier versions required *all* permissions of a policy to hold. Policies saved before this version keep the old
+> behaviour until they are saved again; saving a policy with more than one permission therefore widens it. On startup,
+> the PAP logs a warning listing the ids of the stored policies translated by an earlier version. Review them before
+> re-saving, or merge their constraints into a single permission if all of them must hold.
 
 The set of methods can be extended by providing packages at the path configured at ```paths.rego``` in
 the [application.properties](./src/main/resources/application.properties). ODRL-PAP will scan the given folder for files
@@ -356,7 +366,7 @@ Things to keep in mind:
   only that member is `false` and the other members are evaluated as usual. Inside `odrl:xone`, a missing value makes
   the whole `odrl:xone` `false`. This applies to every operand whose value can be missing, for example
   `http:bodyValue` and `ovc:leftOperand`.
-  See [Missing values in logical constraints](doc/REGO.md#missing-values-in-logical-constraints).
+  See [Missing values in logical constraints](doc/POLICIES.md#missing-values-in-logical-constraints).
 
 ### Evaluating a JSON input (/validate with jsonInput)
 
@@ -433,24 +443,31 @@ The answer is `{"allow":true}`. Without `identity`, or with a credential from `F
 How the JSON context reads the input:
 - Actions compare `payload.action`. `odrl:read` and `json:read` match `read`. `odrl:use` and `json:use` match any of
   `read`, `write`, `create`, `delete`, `use` and `modify`.
-- The claims for `ovc:leftOperand`, `vc:*` and `http:jwtValue` come from `subject.claims`. If there are no claims,
-  they come from the decoded `subject.token`, with or without a `Bearer ` prefix. As in HTTP mode, the token is only
-  decoded and not verified, so the caller of `/validate` has to verify it.
+- The credential for `vc:*`, `ovc:leftOperand`, `ovc:credentialSubjectType`, `dome-op:role` and
+  `dome-op:currentParty`, and the claims for `http:jwtValue`, come from `subject.claims`. The credential is
+  `verifiableCredential`, else `vc`. If that is an array, **only its first element is evaluated**. `subject.claims`
+  and `subject.identity` are trusted as given: the caller of `/validate` has to take them from a token it verified.
+  An undecoded `subject.token` is not read.
 - `odrl:assignee` is compared with `subject.identity`. `odrl:target` is compared with `payload.target`, else with
   `payload.resource.id`. `tmf:*` and the `dome-op:` entity operands read `payload.resource.type` and
   `payload.resource.entity`.
 - In both contexts, the built-in prefixes (`odrl`, `dome-op`, `xsd`, `json`, `dspace`, `ovc`) may be declared in the
   policy's `@context` or left out. Undeclared, they resolve to the built-in IRIs, e.g. `ovc` to
   `https://w3id.org/gaia-x/ovc/1/`.
-- Target and assignee are optional. In HTTP mode they stay mandatory.
+- In the JSON context, target and assignee are optional. Without a target, the PAP does not check which entity the
+  payload names, so evaluate only the policy that belongs to that entity. Without an assignee, the permission applies
+  to every subject, including one without `identity`. In HTTP mode both stay mandatory.
+- Because of that, a permission key the JSON context does not evaluate (e.g. a misspelled `odrl:asignee` or
+  `odrl:constrant`) is rejected instead of ignored.
 - The permissions of a policy are alternatives: the request is allowed if one of them allows it, and denied if
   none does. This applies to both contexts.
-- Entries that read the HTTP request and have no `jsonRegoMethod` are `ngsild:create`, `http:path`, `http:bodyValue`,
-  `ngsi-ld:entityType`, `ngsi-ld:entityTypeGroup`, `dome-op:relatedParty` and `dome-op:owner`. In the JSON context a
-  constraint or action using them is always `false`.
-- A policy that cannot be mapped is answered with a `400` that names the failing key.
+- `ngsild:create`, `http:path`, `http:bodyValue`, `ngsi-ld:entityType`, `ngsi-ld:entityTypeGroup`, `dome-op:relatedParty`
+  and `dome-op:owner` read the HTTP request and have no JSON equivalent. In the JSON context, an action or constraint
+  using them is always `false`. Use `json:payloadValue` for values in the payload.
+- A policy that cannot be translated is answered with a `400` whose `message` lists every reason, e.g. an unknown key
+  or an invalid json-path.
 
-See [JSON evaluation context](doc/REGO.md#json-evaluation-context) for the rego side.
+See [JSON evaluation context](doc/POLICIES.md#json-evaluation-context) for the rego side.
 
 ### JSON-LD
 
@@ -498,8 +515,10 @@ In order to do so, the incoming policies are first expanded according to their c
 }
 ```
 
-And then compacted with the compaction-context. The default context only handles "odrl"-prefixes(see [compaction-context.jsonld](./src/main/resources/compaction-context.jsonld)). 
-If a more complex context is required, provide it by setting the ```paths.compactionContext``` to the custom context file.
+And then compacted with the compaction-context. The default context declares the prefixes `odrl`, `dome-op`, `xsd`, `json`, `dspace` and `ovc` (see
+[compaction-context.jsonld](./src/main/resources/compaction-context.jsonld)). A policy may use them without declaring
+them in its own `@context`. If you set `paths.compactionContext`, your file replaces this context for both expansion
+and compaction.
 
 ## Configuration
 

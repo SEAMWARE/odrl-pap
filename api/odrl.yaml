@@ -372,6 +372,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationResponse'
+        '400':
+          description: The policy cannot be translated to rego, e.g. it uses an unknown key or an invalid json-path. `message` lists the reasons.
   /mappings:
     get:
       tags:
@@ -685,8 +687,10 @@ components:
         evaluation). The two are mutually exclusive — supply one or the other.
         `jsonInput` selects JSON evaluation; otherwise `testRequest` is used.
         In JSON evaluation, a permission's target and assignee are optional:
-        without a target it applies to the entity in the `payload`, without an
-        assignee to any `subject`. In HTTP evaluation both stay mandatory.
+        without a target it is not restricted to an entity, so send only the
+        policy of the entity being accessed; without an assignee it applies to
+        any `subject`. A permission key that JSON evaluation does not read is
+        rejected. In HTTP evaluation both stay mandatory.
         Optionally, supply `additionalContexts` to override how URIs are
         compacted (e.g., compact `odrl:use` to `mcp:use` instead).
       properties:
@@ -739,16 +743,22 @@ components:
         payload:
           type: object
           description: >
-            Arbitrary JSON payload to evaluate the policy against. This can
-            represent any data structure — e.g., a resource, an event, or a
-            document — that the policy's rules will inspect.
+            JSON payload to evaluate the policy against. Actions compare
+            `action` (e.g. `read`, `use`). Targets compare `target`, else
+            `resource.id`. `tmf:` and `dome-op:` entity operands read
+            `resource.type` and `resource.entity`. `json:payloadValue` reads
+            any `$.a.b` path.
           additionalProperties: true
         subject:
           type: object
           description: >
-            Optional identity or credential information about the party
-            requesting access. Used by assignee and subject-based policy
-            constraints (e.g., verifiable credentials, roles, organization).
+            The requesting party. `identity` is compared by assignees.
+            `claims` (an object of decoded JWT claims) supplies the credential
+            for `vc:`, `ovc:` and `dome-op:` operands (`verifiableCredential`,
+            else `vc`; of an array, only the first) and the claims for
+            `http:jwtValue`; `json:subjectValue` reads any `$.a.b` path.
+            `identity` and `claims` are trusted as given, so they must come
+            from a token the caller has verified. A `token` is not decoded.
           additionalProperties: true
     Headers:
       type: object
