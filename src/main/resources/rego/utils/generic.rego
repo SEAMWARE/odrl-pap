@@ -39,14 +39,11 @@ target := payload_target if {
 } else := payload.resource.id
 
 ## decoded_token_payload
-# the jwt claims of the subject: subject.claims if the caller already decoded them, else the decoded subject.token.
-# The token is only decoded: neither its signature nor exp/nbf are checked, so the caller of /validate has to verify it.
+# the jwt claims of the subject, as given in subject.claims. They are trusted as they are, so the caller of /validate
+# has to take them from a token it verified; an undecoded subject.token is deliberately not read.
 decoded_token_payload := subject.claims if {
 	is_object(subject.claims)
-} else := io.jwt.decode(_token)[1]
-
-# the subject's token without its bearer prefix
-_token := trim_prefix(trim_prefix(subject.token, "Bearer "), "bearer ")
+}
 
 ## verifiable_credential
 # the verifiable credential of the subject's claims, read from verifiableCredential, else from vc.

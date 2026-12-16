@@ -238,7 +238,7 @@
         "parameterPattern": "^\\$(\\.[^.\\[\\]\"\\\\\\s]+)+$"
       },
       "jwtValue": {
-        "description": "Returns the value of the claim at the given json-path (e.g. $.realm_access.roles) from the bearer jwt of the http-request. The jwt is only decoded: neither its signature nor exp/nbf are checked, so the gateway has to verify it. With jsonInput, the claims are read from subject.claims, else from the decoded subject.token.",
+        "description": "Returns the value of the claim at the given json-path (e.g. $.realm_access.roles) from the bearer jwt of the http-request. The jwt is only decoded: neither its signature nor exp/nbf are checked, so the gateway has to verify it. With jsonInput, the claims are read from subject.claims, which the caller of /validate has to take from a verified token.",
         "regoPackage": "http.leftOperand as http_lo",
         "regoMethod": "http_lo.jwt_value(helper.decoded_token_payload, %s)",
         "jsonRegoMethod": "http_lo.jwt_value(generic.decoded_token_payload, %s)",

@@ -21,24 +21,9 @@ test_decoded_token_payload_from_claims if {
 	generic.decoded_token_payload == claims with input as request_with_subject({"claims": claims})
 }
 
-test_decoded_token_payload_claims_preferred_over_token if {
-	subject := {"claims": {"sub": "alice"}, "token": token_for({"sub": "bob"})}
-	generic.decoded_token_payload == {"sub": "alice"} with input as request_with_subject(subject)
-}
-
-test_decoded_token_payload_from_bearer_token if {
+test_decoded_token_payload_ignores_token if {
 	subject := {"token": concat(" ", ["Bearer", token_for({"sub": "alice"})])}
-	generic.decoded_token_payload == {"sub": "alice"} with input as request_with_subject(subject)
-}
-
-test_decoded_token_payload_from_lowercase_bearer_token if {
-	subject := {"token": concat(" ", ["bearer", token_for({"sub": "alice"})])}
-	generic.decoded_token_payload == {"sub": "alice"} with input as request_with_subject(subject)
-}
-
-test_decoded_token_payload_from_unprefixed_token if {
-	subject := {"token": token_for({"sub": "alice"})}
-	generic.decoded_token_payload == {"sub": "alice"} with input as request_with_subject(subject)
+	not generic.decoded_token_payload with input as request_with_subject(subject)
 }
 
 test_decoded_token_payload_absent if {
@@ -73,9 +58,9 @@ test_verifiable_credential_prefers_verifiable_credential_over_vc if {
 	generic.verifiable_credential == credential with input as request_with_subject(subject)
 }
 
-test_verifiable_credential_from_token if {
+test_verifiable_credential_not_from_token if {
 	subject := {"token": token_for({"verifiableCredential": credential})}
-	generic.verifiable_credential == credential with input as request_with_subject(subject)
+	not generic.verifiable_credential with input as request_with_subject(subject)
 }
 
 test_verifiable_credential_absent if {
