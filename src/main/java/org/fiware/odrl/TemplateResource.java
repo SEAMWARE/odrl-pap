@@ -166,6 +166,9 @@ public class TemplateResource implements TemplateApi {
      *   <li>Placeholder keys must be unique — no duplicates allowed</li>
      *   <li>Every placeholder key must appear at least once as a {@code {{KEY}}}
      *       token in the ODRL JSON string or the natural language text</li>
+     *   <li>Conversely, every {@code {{KEY}}} token found in the ODRL JSON string or
+     *       the natural language text must have a matching placeholder definition, so
+     *       a token is never left unsubstituted in the policy</li>
      * </ol>
      *
      * @param templateCreate the template to validate
