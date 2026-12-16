@@ -137,22 +137,22 @@
         "regoMethod": "odrl_operator.gt_eq_operator(%s,%s)"
       },
       "isAllOf": {
-        "description": "Checks that both sets are equal.",
+        "description": "Checks that both sets are equal, ignoring order; a single value counts as a one-element set.",
         "regoPackage": "odrl.operator as odrl_operator",
         "regoMethod": "odrl_operator.is_all_of_operator(%s,%s)"
       },
       "isAnyOf": {
-        "description": "Checks that leftOperand is contained in the rightOperand's set.",
+        "description": "Checks that leftOperand is contained in the rightOperand's set; a single value counts as a one-element set.",
         "regoPackage": "odrl.operator as odrl_operator",
         "regoMethod": "odrl_operator.is_any_of_operator(%s,%s)"
       },
       "anyOf": {
-        "description": "Checks that leftOperand is contained in the rightOperand's set.",
+        "description": "Checks that leftOperand is contained in the rightOperand's set; a single value counts as a one-element set.",
         "regoPackage": "odrl.operator as odrl_operator",
         "regoMethod": "odrl_operator.is_any_of_operator(%s,%s)"
       },
       "isNoneOf": {
-        "description": "Checks that leftOperand is not contained in the rightOperand's set.",
+        "description": "Checks that leftOperand is not contained in the rightOperand's set; a single value counts as a one-element set.",
         "regoPackage": "odrl.operator as odrl_operator",
         "regoMethod": "odrl_operator.is_none_of_operator(%s,%s)"
       },

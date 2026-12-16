@@ -94,11 +94,56 @@ public abstract class OdrlTest {
 		);
 	}
 
+	protected static final String JWT_OTHER_ISSUER = "https://other-issuer.org";
+	protected static final String JWT_ISSUER_CLAIM = "$.iss";
+	protected static final String JWT_MISSING_CLAIM = "$.not_there";
+	private static final String IS_ANY_OF = "isAnyOf";
+	private static final String ANY_OF = "anyOf";
+	private static final String IS_NONE_OF = "isNoneOf";
+	private static final String IS_ALL_OF = "isAllOf";
+	private static final List<String> TRUSTED_ISSUER_LIST = List.of(JWT_TRUSTED_ISSUER);
+	private static final List<String> BOTH_ISSUERS_LIST = List.of(JWT_TRUSTED_ISSUER, JWT_OTHER_ISSUER);
+
+	/**
+	 * Claim path, set operator, right operand, caller issuer and expected decision. JSON-LD compaction turns the
+	 * one-element list into a scalar, so it has to decide like the scalar.
+	 */
+	public static Stream<Arguments> setOperatorRightOperandDecisions() {
+		return Stream.of(
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ANY_OF, JWT_TRUSTED_ISSUER, JWT_TRUSTED_ISSUER, true),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ANY_OF, JWT_TRUSTED_ISSUER, JWT_OTHER_ISSUER, false),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ANY_OF, TRUSTED_ISSUER_LIST, JWT_TRUSTED_ISSUER, true),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ANY_OF, TRUSTED_ISSUER_LIST, JWT_OTHER_ISSUER, false),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ANY_OF, BOTH_ISSUERS_LIST, JWT_TRUSTED_ISSUER, true),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ANY_OF, BOTH_ISSUERS_LIST, JWT_OTHER_ISSUER, true),
+
+				Arguments.of(JWT_ISSUER_CLAIM, ANY_OF, TRUSTED_ISSUER_LIST, JWT_TRUSTED_ISSUER, true),
+				Arguments.of(JWT_ISSUER_CLAIM, ANY_OF, TRUSTED_ISSUER_LIST, JWT_OTHER_ISSUER, false),
+
+				Arguments.of(JWT_ISSUER_CLAIM, IS_NONE_OF, JWT_TRUSTED_ISSUER, JWT_TRUSTED_ISSUER, false),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_NONE_OF, JWT_TRUSTED_ISSUER, JWT_OTHER_ISSUER, true),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_NONE_OF, TRUSTED_ISSUER_LIST, JWT_TRUSTED_ISSUER, false),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_NONE_OF, TRUSTED_ISSUER_LIST, JWT_OTHER_ISSUER, true),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_NONE_OF, BOTH_ISSUERS_LIST, JWT_TRUSTED_ISSUER, false),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_NONE_OF, BOTH_ISSUERS_LIST, JWT_OTHER_ISSUER, false),
+
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ALL_OF, JWT_TRUSTED_ISSUER, JWT_TRUSTED_ISSUER, true),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ALL_OF, JWT_TRUSTED_ISSUER, JWT_OTHER_ISSUER, false),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ALL_OF, TRUSTED_ISSUER_LIST, JWT_TRUSTED_ISSUER, true),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ALL_OF, TRUSTED_ISSUER_LIST, JWT_OTHER_ISSUER, false),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ALL_OF, BOTH_ISSUERS_LIST, JWT_TRUSTED_ISSUER, false),
+				Arguments.of(JWT_ISSUER_CLAIM, IS_ALL_OF, BOTH_ISSUERS_LIST, JWT_OTHER_ISSUER, false),
+
+				// a missing claim leaves the call undefined, so even isNoneOf denies
+				Arguments.of(JWT_MISSING_CLAIM, IS_NONE_OF, List.of("x"), JWT_TRUSTED_ISSUER, false)
+		);
+	}
+
 	protected static final String PERMISSION_ALTERNATIVES_POLICY = "/examples/http/permission-alternatives.json";
 
 	public static Stream<Arguments> permissionAlternativeDecisions() {
 		return Stream.of(
-				Arguments.of("https://other-issuer.org", true),
+				Arguments.of(JWT_OTHER_ISSUER, true),
 				Arguments.of(JWT_TRUSTED_ISSUER, true),
 				Arguments.of("https://untrusted-issuer.org", false)
 		);
