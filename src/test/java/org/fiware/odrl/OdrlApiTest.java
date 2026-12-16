@@ -61,6 +61,10 @@ import static org.junit.jupiter.api.Assertions.*;
 @QuarkusTestResource(MockServerTestResource.class)
 public class OdrlApiTest extends OdrlTest {
 
+    private static final String JWT_VALUE_POLICY_TEMPLATE = "/examples/http/jwt-value.json";
+    private static final String JWT_VALUE_KEY = "http:jwtValue";
+    private static final String ODRL_PREFIX = "odrl:";
+
     @InjectOpa
     private GenericContainer opaContainer;
 
@@ -263,12 +267,37 @@ public class OdrlApiTest extends OdrlTest {
     @ParameterizedTest
     @MethodSource("jwtValueMissingClaimDecisions")
     public void testJwtValueWithMissingClaimInLogicalConstraint(String policyPath, boolean expectedDecision) throws IOException {
+        createAndAssertPolicies(List.of(policyPath));
+        assertDecision(JWT_TRUSTED_ISSUER, expectedDecision);
+    }
+
+    /**
+     * Evaluates a set operator on a jwt claim in OPA. The policy is sent compacted, as a client would, so a one-element
+     * rightOperand list reaches the mapper as a scalar.
+     */
+    @ParameterizedTest
+    @MethodSource("setOperatorRightOperandDecisions")
+    public void testSetOperatorWithRightOperandList(String claimPath, String operator, Object rightOperand,
+                                                    String callerIssuer, boolean expectedDecision) throws IOException {
+        Map<String, Object> thePolicy = getJsonFromResource(objectMapper, JWT_VALUE_POLICY_TEMPLATE);
+        Map<String, Object> permission = objectMapper.convertValue(thePolicy.get(PERMISSION_KEY), new TypeReference<>() {
+        });
+        permission.put(CONSTRAINT_KEY, Map.of(
+                TYPE_KEY, TYPE_CONSTRAINT,
+                JWT_VALUE_KEY, claimPath,
+                OPERATOR_KEY, Map.of(ID_KEY, ODRL_PREFIX + operator),
+                RIGHT_OPERAND_KEY, rightOperand));
+        thePolicy.put(PERMISSION_KEY, permission);
+
+        assertMainPolicy(List.of(assertValidPolicy(policyResource.createPolicy(thePolicy))));
+        assertDecision(callerIssuer, expectedDecision);
+    }
+
+    private void assertDecision(String callerIssuer, boolean expectedDecision) {
         Request request = new Request();
-        request.setHttp(getRequest(JWT_TRUSTED_ISSUER, JWT_TARGET_PATH, "GET"));
+        request.setHttp(getRequest(callerIssuer, JWT_TARGET_PATH, "GET"));
         KongOpaInput kongOpaInput = new KongOpaInput();
         kongOpaInput.setRequest(request);
-
-        createAndAssertPolicies(List.of(policyPath));
         Map<String, Object> opaInputRequest = objectMapper.convertValue(kongOpaInput, new TypeReference<Map<String, Object>>() {
         });
 

@@ -59,11 +59,13 @@ cd frontend && npm ci && npm run lint && npm test && npm run build   # when mapp
 - Rego helper aliases in generated policies: `helper` (= utils.helper, PEP-specific), `generic` (= utils.generic).
 - Rego style: `## <odrl key>` + `# description` header above each rule; `default f(x) := false` for predicates;
   JSON-path operands use `walk()` over `split(trim_prefix(path, "$."), ".")`.
+  An operator's `# description` has counterparts in `mapping.json` (`description`) and in the operator table in `doc/REGO.md`.
 - Java doc density: sparse. Most private methods have no Javadoc; public/complex methods carry a short Javadoc;
   constants get a one-line `/** ... */`. Match that — don't add Javadoc to untouched code.
 - Constants: `private static final String ..._TEMPLATE` for format strings; no magic strings.
 - Tests: prefer `@ParameterizedTest` + `@MethodSource`/`@ValueSource`; OPA-backed tests use
   `@QuarkusTestResource(OpenPolicyAgentTestResource.class)` (test config: `general.pep=kong`, H2).
+- Rego tests: `test_<function>_<case> if { ... }` in `*_test.rego`, package `<pkg>_test` (CI runs OPA 1.12.3).
 - Logging: Lombok `@Slf4j`. CDI: `@ApplicationScoped` / `@RequestScoped`.
 - Reserved service IDs `policy`, `data`, `methods`; reserved policy ID `main`.
 
