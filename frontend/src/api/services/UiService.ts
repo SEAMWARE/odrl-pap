@@ -25,6 +25,9 @@ export class UiService {
             url: '/validate',
             body: requestBody,
             mediaType: 'application/json',
+            errors: {
+                400: `The policy cannot be translated to rego, e.g. it uses a key without a mapping. \`message\` lists the reasons.`,
+            },
         });
     }
     /**
