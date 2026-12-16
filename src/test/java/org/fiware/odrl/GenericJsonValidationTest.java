@@ -62,6 +62,8 @@ public class GenericJsonValidationTest {
 
     /** The test package name used when generating rego from MappingResult. */
     private static final String TEST_PACKAGE_NAME = "test_policy";
+    private static final String SUBJECT_ID_PATH = "$.id";
+    private static final String EXCLUDED_SUBJECT = "did:web:a.example.org";
 
     private static MappingConfiguration mappingConfiguration;
 
@@ -332,6 +334,22 @@ public class GenericJsonValidationTest {
 
         assertEquals("urn:example:policy:json-constraint-7002", result.getUid(),
                 "Policy UID should be captured");
+    }
+
+    /**
+     * The ticket's policy: compaction turns its one-element {@code isNoneOf} list into this scalar, which reaches the
+     * rego as a string. {@code operator.rego} treats it as a one-element set.
+     */
+    @Test
+    @DisplayName("OdrlMapper should pass a compacted single-element isNoneOf rightOperand to rego as a scalar")
+    void testMapperPassesCompactedSingleElementRightOperandAsScalar() {
+        MappingResult result = createMapper().mapOdrl(createJsonIsNoneOfPolicy());
+        assertFalse(result.isFailed(), "Mapping should not fail: " + result.getFailureReasons());
+
+        assertTrue(result.getRego(TEST_PACKAGE_NAME).contains(String.format(
+                        "odrl_operator.is_none_of_operator(json_lo.subject_value(generic.subject, \"%s\"),\"%s\")",
+                        SUBJECT_ID_PATH, EXCLUDED_SUBJECT)),
+                "Should check the subject against the scalar right operand");
     }
 
     /**
@@ -608,6 +626,30 @@ public class GenericJsonValidationTest {
         permission.put("odrl:target", "urn:example:resource:2");
         permission.put("odrl:assignee", "json:any");
         permission.put("odrl:action", Map.of("@id", "json:use"));
+        permission.put("odrl:constraint", constraint);
+
+        policy.put("odrl:permission", permission);
+        return policy;
+    }
+
+    /**
+     * Creates the ticket's {@code json:subjectValue isNoneOf} policy in the form compaction leaves it.
+     */
+    private static Map<String, Object> createJsonIsNoneOfPolicy() {
+        Map<String, Object> policy = new LinkedHashMap<>();
+        policy.put("@type", "odrl:Policy");
+        policy.put("odrl:uid", "urn:example:policy:json-is-none-of");
+        policy.put("pap:evaluationContext", "json");
+
+        Map<String, Object> constraint = new LinkedHashMap<>();
+        constraint.put("json:subjectValue", SUBJECT_ID_PATH);
+        constraint.put("odrl:operator", "odrl:isNoneOf");
+        constraint.put("odrl:rightOperand", EXCLUDED_SUBJECT);
+
+        Map<String, Object> permission = new LinkedHashMap<>();
+        permission.put("odrl:target", "urn:example:resource:1");
+        permission.put("odrl:assignee", "json:any");
+        permission.put("odrl:action", Map.of("@id", "json:read"));
         permission.put("odrl:constraint", constraint);
 
         policy.put("odrl:permission", permission);
