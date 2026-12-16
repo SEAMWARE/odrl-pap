@@ -2,6 +2,7 @@ package org.fiware.odrl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.apicatalog.jsonld.JsonLdError;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -119,7 +120,6 @@ public class ValidationResource implements UiApi {
             throw new UnsupportedOperationException("Policy validation is not enabled.");
         }
         String tempId = PolicyRepository.generatePolicyId();
-        boolean policyCreated = false;
         try {
             // the inputs carry tokens and credentials, so only the policy is logged
             log.debug("Validation policy: {}", objectMapper.writeValueAsString(validationRequest.getPolicy()));
@@ -143,12 +143,11 @@ public class ValidationResource implements UiApi {
                         String.join(FAILURE_REASON_DELIMITER, mappingResult.getFailureReasons())));
             }
 
-            Response creation = opaPolicyApi.putPolicyModule(tempId, mappingResult.getRego(tempId), false, false);
+            Response creation = uploadRego(tempId, mappingResult.getRego(tempId));
             if (creation.getStatus() != 200) {
                 log.warn("OPA rejected the policy module {}. Reason: {}", tempId, creation.readEntity(String.class));
                 throw new IllegalArgumentException(POLICY_NOT_LOADED_MESSAGE);
             }
-            policyCreated = true;
 
             Map<String, Object> opaInput = buildOpaInput(evaluationContext, validationRequest);
             Response dataResponse = dataApiApi.getDocumentWithPath(
@@ -161,21 +160,60 @@ public class ValidationResource implements UiApi {
                 validationResponse.explanation(dataResponseObject.explanation());
             }
             return Response.ok(validationResponse).build();
-        } catch (IllegalArgumentException | WebApplicationException e) {
-            // rethrown unchanged, so that their exception mappers answer with the matching status
+        } catch (IllegalArgumentException e) {
+            // The policy is what is wrong: it answers 400 with the reason, as the other resources do
             throw e;
+        } catch (JsonLdError e) {
+            throw new IllegalArgumentException(String.format("The policy is not valid JSON-LD. Reason: %s", e.getMessage()), e);
         } catch (Exception e) {
             log.warn("Error", e);
             throw new RuntimeException(e);
         } finally {
-            // deleting a module OPA never received fails with a 404, which would replace the original error
-            if (policyCreated) {
-                Response deletionResponse = opaPolicyApi.deletePolicyModule(tempId, false);
-                if (deletionResponse.getStatus() != 200) {
-                    log.warn("Was not able to delete the policy {}. Reason: {}",
-                            tempId, deletionResponse.readEntity(String.class));
-                }
+            removeModule(tempId);
+        }
+    }
+
+    /**
+     * Removes the temporary module from OPA. It must never throw: this runs when the validation has already
+     * failed, and an exception here would replace the reason of that failure. OPA answers 404 for a module that was
+     * never uploaded (the policy failed before), and then there is nothing to remove.
+     */
+    private void removeModule(String policyId) {
+        try {
+            Response deletion = opaPolicyApi.deletePolicyModule(policyId, false);
+            if (deletion.getStatus() != 200 && deletion.getStatus() != Response.Status.NOT_FOUND.getStatusCode()) {
+                log.warn("Was not able to delete the policy {}. Reason: {}", policyId, reasonOf(deletion));
             }
+        } catch (WebApplicationException e) {
+            if (e.getResponse().getStatus() != Response.Status.NOT_FOUND.getStatusCode()) {
+                log.warn("Was not able to delete the policy {}. Status: {}", policyId, e.getResponse().getStatus());
+            }
+        } catch (RuntimeException e) {
+            log.warn("Was not able to delete the policy {}", policyId, e);
+        }
+    }
+
+    /**
+     * Uploads the generated module to OPA. OPA answering 400 means it did not accept the module generated from the
+     * policy, which is something the policy caused; any other failure is the service's.
+     */
+    private Response uploadRego(String policyId, String rego) {
+        try {
+            return opaPolicyApi.putPolicyModule(policyId, rego, false, false);
+        } catch (WebApplicationException e) {
+            if (e.getResponse().getStatus() != Response.Status.BAD_REQUEST.getStatusCode()) {
+                throw e;
+            }
+            throw new IllegalArgumentException(
+                    String.format("Cannot create policy. Reason: %s", reasonOf(e.getResponse())), e);
+        }
+    }
+
+    private static String reasonOf(Response response) {
+        try {
+            return response.readEntity(String.class);
+        } catch (RuntimeException e) {
+            return "OPA did not accept the generated policy";
         }
     }
 

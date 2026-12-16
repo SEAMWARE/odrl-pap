@@ -74,6 +74,18 @@ describe('TemplateForm', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(created, false));
   });
 
+  it('saves a template that defines no placeholders', async () => {
+    vi.mocked(TemplateService.createTemplate).mockResolvedValue(EXISTING_TEMPLATE);
+
+    renderForm(<TemplateForm onSaved={vi.fn()} onCancel={vi.fn()} />);
+
+    await userEvent.type(screen.getByLabelText('Template Name'), 'Fixed policy');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(TemplateService.createTemplate).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(TemplateService.createTemplate).mock.calls[0][0].placeholders).toEqual([]);
+  });
+
   it('updates an existing template when a templateId is provided', async () => {
     const updated: Template = { ...EXISTING_TEMPLATE, name: 'Existing Template' };
     vi.mocked(TemplateService.updateTemplate).mockResolvedValue(updated);
