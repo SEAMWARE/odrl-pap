@@ -22,7 +22,7 @@ Files: `src/main/resources/rego/odrl/operator.rego`, `src/main/resources/rego/od
    - set → unchanged
    - anything else (string, number, boolean, object, null) → `{value}`
    
-   Use complete, mutually exclusive bodies (`is_array` / `is_set` / `not is_array; not is_set`) so the function is never multiply defined.
+   Use complete, mutually exclusive bodies (`is_array` / `is_set` / `not is_array; not is_set`). They must be exclusive so the function is never multiply defined, and above all **total**: if `operand_set(r)` were undefined for some type, `not l in operand_set(r)` would be true and `isNoneOf` would fail open, which is exactly this ticket's bug.
 2. Change the operators:
    - `is_any_of_operator(l, r) if l in operand_set(r)`
    - `is_none_of_operator(l, r) if not l in operand_set(r)`
@@ -33,8 +33,9 @@ Files: `src/main/resources/rego/odrl/operator.rego`, `src/main/resources/rego/od
 4. In `operator_test.rego`, add tests in the existing `test_<fn>_<case>` style for each operator:
    - **`is_any_of`:** `("a","a")` true, `("a",["a"])` true, `("a",["a","b"])` true; `("c","a")`, `("c",["a"])` and `("c",["a","b"])` false.
    - **`is_none_of`:** `("a","a")`, `("a",["a"])` and `("a",["a","b"])` false; `("c","a")`, `("c",["a"])` and `("c",["a","b"])` true.
+   - **`is_none_of` totality guard:** non-string right operands where the left matches, each false: `(1, 1)`, `(true, true)`, `(null, null)`, `({"k":"v"}, {"k":"v"})`. These catch a gap in `operand_set`'s bodies, which the string-only cases would not.
    - **`is_all_of`:** `("a","a")`, `("a",["a"])`, `(["a"],"a")` and `(["b","a"],["a","b"])` true; `("a",["a","b"])` and `("c",["a"])` false. Keep the two existing tests.
-   - **Missing left operand:** `not operator.is_none_of_operator(input.missing, ["a"])` and `not operator.is_none_of_operator(input.missing, "a")`, which prove it never permits.
+   - **Missing left operand:** `not operator.is_none_of_operator(input.missing, ["a"])` and `not operator.is_none_of_operator(input.missing, "a")`. These document rego semantics (a call with an undefined argument is undefined, whatever the helper does); they prove nothing about this implementation. The real guard for this case is the decision-level test in Step 2.4.
    - **Regression guard:** existing `has_part`/`is_part_of` tests still pass; add `has_part_operator(["a"], "a")` true.
 5. Update the `isAllOf`/`isAnyOf`/`isNoneOf` rows in the operator table of `doc/REGO.md`. Add one sentence saying that a single value is treated as a one-element list, and that this applies to already stored policies without re-saving them, since it lives in the rego library. Keep the `description` strings in `mapping.json` consistent (e.g. "Checks that both sets are equal; a single value counts as a one-element set.").
 
