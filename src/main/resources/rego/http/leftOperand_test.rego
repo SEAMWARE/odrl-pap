@@ -74,6 +74,29 @@ test_jwt_value_empty_payload if {
 }
 
 # -----------------------
+# Tests for array indices and numeric-string keys in paths
+# -----------------------
+test_body_value_array_index if {
+	body := {"vc": [{"country": "DE"}, {"country": "FR"}]}
+	leftOperand.body_value(body, "$.vc.1.country") == "FR"
+}
+
+test_body_value_numeric_string_key if {
+	body := {"codes": {"0": "zero"}}
+	leftOperand.body_value(body, "$.codes.0") == "zero"
+}
+
+test_jwt_value_array_index if {
+	token_payload := {"vc": [{"credentialSubject": {"country": "DE"}}]}
+	leftOperand.jwt_value(token_payload, "$.vc.0.credentialSubject.country") == "DE"
+}
+
+test_jwt_value_array_index_out_of_range if {
+	token_payload := {"vc": [{"credentialSubject": {"country": "DE"}}]}
+	not leftOperand.jwt_value(token_payload, "$.vc.1.credentialSubject.country")
+}
+
+# -----------------------
 # Tests for http:jwt_value in logical constraints
 # -----------------------
 test_jwt_value_or_missing_claim_and_true_member if {

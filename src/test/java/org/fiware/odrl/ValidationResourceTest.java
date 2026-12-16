@@ -91,7 +91,7 @@ public class ValidationResourceTest {
     @Test
     @DisplayName("a policy that cannot be mapped is a bad request, with the reason")
     void unmappablePolicyIsIllegalArgument() {
-        when(odrlMapper.mapOdrl(any())).thenReturn(new MappingResult().addFailure("The permission does not contain an assignee."));
+        when(odrlMapper.mapOdrl(any(), any())).thenReturn(new MappingResult().addFailure("The permission does not contain an assignee."));
 
         IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () -> resource.validatePolicy(request()));
 
@@ -101,7 +101,7 @@ public class ValidationResourceTest {
     @Test
     @DisplayName("OPA not finding the module to remove (404) does not hide the reason of the failure")
     void missingModuleToRemoveKeepsTheReason() {
-        when(odrlMapper.mapOdrl(any())).thenReturn(new MappingResult().addFailure("The permission does not contain an assignee."));
+        when(odrlMapper.mapOdrl(any(), any())).thenReturn(new MappingResult().addFailure("The permission does not contain an assignee."));
         WebApplicationException notFound = opaAnswering(404, "not found");
         when(opaPolicyApi.deletePolicyModule(anyString(), anyBoolean())).thenThrow(notFound);
 
@@ -114,7 +114,7 @@ public class ValidationResourceTest {
     @DisplayName("a module that OPA does not accept (400) is a bad request, with OPA's reason")
     void moduleRefusedByOpaIsIllegalArgument() {
         MappingResult mapping = mapped();
-        when(odrlMapper.mapOdrl(any())).thenReturn(mapping);
+        when(odrlMapper.mapOdrl(any(), any())).thenReturn(mapping);
         WebApplicationException refusal = opaAnswering(400, "rego_parse_error");
         when(opaPolicyApi.putPolicyModule(anyString(), anyString(), anyBoolean(), anyBoolean()))
                 .thenThrow(refusal);
@@ -129,7 +129,7 @@ public class ValidationResourceTest {
     @DisplayName("OPA failing on its own (500) stays a server error")
     void opaFailureStaysServerError() {
         MappingResult mapping = mapped();
-        when(odrlMapper.mapOdrl(any())).thenReturn(mapping);
+        when(odrlMapper.mapOdrl(any(), any())).thenReturn(mapping);
         WebApplicationException refusal = opaAnswering(500, "boom");
         when(opaPolicyApi.putPolicyModule(anyString(), anyString(), anyBoolean(), anyBoolean()))
                 .thenThrow(refusal);

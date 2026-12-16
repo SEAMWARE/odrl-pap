@@ -1,0 +1,16 @@
+{
+  "@context": {
+    "odrl": "http://www.w3.org/ns/odrl/2/",
+    "json": "https://odrl-pap.io/json#"
+  },
+  "@id": "urn:example:policy:tmf-json-unmappable",
+  "odrl:uid": "urn:example:policy:tmf-json-unmappable",
+  "@type": "odrl:Policy",
+  "odrl:permission": {
+    "json:target": "urn:ngsi-ld:product-offering:42",
+    "odrl:assignee": "json:any",
+    "odrl:action": {
+      "@id": "json:teleport"
+    }
+  }
+}

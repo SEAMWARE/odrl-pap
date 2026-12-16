@@ -11,8 +11,8 @@ getClaim(verifiable_credential, claim_path) := claim if {
 	# walk through the credential, providing tuples of path array & value - e.g. [["my","fancy","claim"], "value]
 	walk(verifiable_credential, walked_tuple)
 
-	# check that we found the claim keyed by our path
-	walked_tuple[0] == key_array
+	# check that we found the claim keyed by our path; array indices are numbers, hence the string comparison
+	[sprintf("%v", [p]) | some p in walked_tuple[0]] == key_array
 
 	# return the actual value
 	claim = walked_tuple[1]

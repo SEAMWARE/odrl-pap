@@ -41,6 +41,10 @@
     "dspace": {
       "@id": "https://w3id.org/dspace/2024/1/",
       "@prefix": true
+    },
+    "ovc": {
+      "@id": "https://w3id.org/gaia-x/ovc/1/",
+      "@prefix": true
     }
   }
 }

@@ -17,6 +17,8 @@ It uses the following architecture:
     - [Getting familiar with policies](#getting-familiar-with-policies)
     - [Try out some policies](#try-out-some-policies)
     - [Gaia-X ODRL-Profile](#gaia-x-odrl-profile)
+    - [Reading claims from the JWT](#reading-claims-from-the-jwt-httpjwtvalue)
+    - [Evaluating a JSON input](#evaluating-a-json-input-validate-with-jsoninput)
 - [Configuration](#configuration)
 - [Creating a native executable](#creating-a-native-executable)
 
@@ -79,7 +81,15 @@ packages:
 * [dome](./src/main/resources/rego/dome): In order to support the DOME use-case, a number of DOME-specific methods is
   provided. Check the individual method files for details.
 
-See the [method-documentation](./doc/REGO.md) for all available methods.
+See the [method-documentation](./doc/REGO.md) for all available methods, and [POLICIES.md](./doc/POLICIES.md) for how
+policies are evaluated.
+
+> **Upgrade note: several permissions are alternatives.** A request is allowed if any one permission of the policy
+> allows it, and denied if none does (`default is_allowed := false`). The same holds for the policies of an `@graph`.
+> Earlier versions required *all* permissions of a policy to hold. Policies saved before this version keep the old
+> behaviour until they are saved again; saving a policy with more than one permission therefore widens it. On startup,
+> the PAP logs a warning listing the ids of the stored policies translated by an earlier version. Review them before
+> re-saving, or merge their constraints into a single permission if all of them must hold.
 
 The set of methods can be extended by providing packages at the path configured at ```paths.rego``` in
 the [application.properties](./src/main/resources/application.properties). ODRL-PAP will scan the given folder for files
@@ -348,14 +358,116 @@ Things to keep in mind:
   signature and does **not** check `exp` or `nbf`. The API gateway has to verify exactly this `Authorization` token
   on every route that such a policy covers. On a route without that verification, anyone can create a token with
   any claims, e.g. `"realm_access":{"roles":["admin"]}`.
-- Paths use the dot notation of `http:bodyValue` and `ovc:leftOperand` (`$.a.b.c`). Array indices are not supported.
-  A value that is not such a path, e.g. `$`, `$.a.` or `$.roles[0]`, is rejected with a `400` naming the operand.
+- Paths use the dot notation of `http:bodyValue` and `ovc:leftOperand` (`$.a.b.c`). A numeric segment addresses an
+  array element (`$.roles.0` is the first role) or an object key of that name. A value that is not such a path,
+  e.g. `$`, `$.a.` or `$.roles[0]`, is rejected with a `400` naming the operand.
 - If the request has no token or the claim does not exist, the constraint using it is `false`, whatever the operator.
   `odrl:neq` or `odrl:isNoneOf` do not allow access in that case. Inside `odrl:and`, `odrl:andSequence` or `odrl:or`,
   only that member is `false` and the other members are evaluated as usual. Inside `odrl:xone`, a missing value makes
   the whole `odrl:xone` `false`. This applies to every operand whose value can be missing, for example
   `http:bodyValue` and `ovc:leftOperand`.
-  See [Missing values in logical constraints](doc/REGO.md#missing-values-in-logical-constraints).
+  See [Missing values in logical constraints](doc/POLICIES.md#missing-values-in-logical-constraints).
+
+### Evaluating a JSON input (/validate with jsonInput)
+
+`POST /validate` evaluates a policy without storing it. If the request contains a `jsonInput`, the policy is
+translated for the JSON evaluation context and evaluated against `jsonInput.payload` and `jsonInput.subject`.
+Otherwise it is evaluated against the gateway-shaped `testRequest`. The TMForum API uses the JSON context to decide
+access to a single entity: the payload carries the action and the TMF entity, the subject carries the identity and
+the claims of the caller.
+
+The following policy (also available as [example](src/test/resources/examples/tmf-json/tmf-access-policy.json))
+allows reading for every caller with a credential from `DE`, `AT` or `CH`, and any other action only for
+`did:web:a.example.org` with such a credential:
+
+```shell
+curl -X POST http://localhost:8081/validate -H 'Content-Type: application/json' -d '{
+  "policy": {
+    "@context": {
+      "odrl": "http://www.w3.org/ns/odrl/2/",
+      "ovc": "https://w3id.org/gaia-x/ovc/1/"
+    },
+    "@id": "urn:example:policy:tmf-access",
+    "odrl:uid": "urn:example:policy:tmf-access",
+    "@type": "odrl:Policy",
+    "odrl:permission": [
+      {
+        "odrl:action": { "@id": "odrl:read" },
+        "odrl:constraint": {
+          "@type": "odrl:Constraint",
+          "ovc:leftOperand": "$.credentialSubject.country",
+          "odrl:operator": { "@id": "odrl:isAnyOf" },
+          "odrl:rightOperand": ["DE", "AT", "CH"]
+        }
+      },
+      {
+        "odrl:assignee": "did:web:a.example.org",
+        "odrl:action": { "@id": "odrl:use" },
+        "odrl:constraint": {
+          "@type": "odrl:Constraint",
+          "ovc:leftOperand": "$.credentialSubject.country",
+          "odrl:operator": { "@id": "odrl:isAnyOf" },
+          "odrl:rightOperand": ["DE", "AT", "CH"]
+        }
+      }
+    ]
+  },
+  "jsonInput": {
+    "payload": {
+      "action": "use",
+      "resource": {
+        "id": "urn:ngsi-ld:product-offering:42",
+        "type": "product-offering",
+        "entity": {
+          "id": "urn:ngsi-ld:product-offering:42",
+          "lifecycleStatus": "Launched"
+        }
+      }
+    },
+    "subject": {
+      "identity": "did:web:a.example.org",
+      "claims": {
+        "verifiableCredential": {
+          "type": ["VerifiableCredential", "UserCredential"],
+          "credentialSubject": { "country": "DE" }
+        }
+      }
+    }
+  }
+}'
+```
+
+The answer is `{"allow":true}`. Without `identity`, or with a credential from `FR`, it is `{"allow":false}`. With
+`"action": "read"`, a caller without `identity` is allowed as well.
+
+How the JSON context reads the input:
+- Actions compare `payload.action`. `odrl:read` and `json:read` match `read`. `odrl:use` and `json:use` match any of
+  `read`, `write`, `create`, `delete`, `use` and `modify`.
+- The credential for `vc:*`, `ovc:leftOperand`, `ovc:credentialSubjectType`, `dome-op:role` and
+  `dome-op:currentParty`, and the claims for `http:jwtValue`, come from `subject.claims`. The credential is
+  `verifiableCredential`, else `vc`. If that is an array, **only its first element is evaluated**. `subject.claims`
+  and `subject.identity` are trusted as given: the caller of `/validate` has to take them from a token it verified.
+  An undecoded `subject.token` is not read.
+- `odrl:assignee` is compared with `subject.identity`. `odrl:target` is compared with `payload.target`, else with
+  `payload.resource.id`. `tmf:*` and the `dome-op:` entity operands read `payload.resource.type` and
+  `payload.resource.entity`.
+- In both contexts, the built-in prefixes (`odrl`, `dome-op`, `xsd`, `json`, `dspace`, `ovc`) may be declared in the
+  policy's `@context` or left out. Undeclared, they resolve to the built-in IRIs, e.g. `ovc` to
+  `https://w3id.org/gaia-x/ovc/1/`.
+- In the JSON context, target and assignee are optional. Without a target, the PAP does not check which entity the
+  payload names, so evaluate only the policy that belongs to that entity. Without an assignee, the permission applies
+  to every subject, including one without `identity`. In HTTP mode both stay mandatory.
+- Because of that, a permission key the JSON context does not evaluate (e.g. a misspelled `odrl:asignee` or
+  `odrl:constrant`) is rejected instead of ignored.
+- The permissions of a policy are alternatives: the request is allowed if one of them allows it, and denied if
+  none does. This applies to both contexts.
+- `ngsild:create`, `http:path`, `http:bodyValue`, `ngsi-ld:entityType`, `ngsi-ld:entityTypeGroup`, `dome-op:relatedParty`
+  and `dome-op:owner` read the HTTP request and have no JSON equivalent. In the JSON context, an action or constraint
+  using them is always `false`. Use `json:payloadValue` for values in the payload.
+- A policy that cannot be translated is answered with a `400` whose `message` lists every reason, e.g. an unknown key
+  or an invalid json-path.
+
+See [JSON evaluation context](doc/POLICIES.md#json-evaluation-context) for the rego side.
 
 ### JSON-LD
 
@@ -403,8 +515,10 @@ In order to do so, the incoming policies are first expanded according to their c
 }
 ```
 
-And then compacted with the compaction-context. The default context only handles "odrl"-prefixes(see [compaction-context.jsonld](./src/main/resources/compaction-context.jsonld)). 
-If a more complex context is required, provide it by setting the ```paths.compactionContext``` to the custom context file.
+And then compacted with the compaction-context. The default context declares the prefixes `odrl`, `dome-op`, `xsd`, `json`, `dspace` and `ovc` (see
+[compaction-context.jsonld](./src/main/resources/compaction-context.jsonld)). A policy may use them without declaring
+them in its own `@context`. If you set `paths.compactionContext`, your file replaces this context for both expansion
+and compaction.
 
 ## Configuration
 

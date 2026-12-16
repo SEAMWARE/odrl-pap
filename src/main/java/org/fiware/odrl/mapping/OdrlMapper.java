@@ -5,15 +5,18 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.inject.Instance;
 import lombok.extern.slf4j.Slf4j;
+import org.fiware.odrl.jsonld.EvaluationContext;
 import org.fiware.odrl.rego.RegoMethod;
 import org.fiware.odrl.rego.RegoString;
 import org.fiware.odrl.verification.TypeVerifier;
 import org.fiware.odrl.verification.VerificationException;
 
 import java.util.ArrayList;
+import java.util.IllegalFormatException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
 
 import static org.fiware.odrl.mapping.OdrlConstants.ACTION_KEY;
@@ -60,10 +63,27 @@ public class OdrlMapper {
             "The value `%3$s` is not a valid parameter for the %1$s `%2$s`, it has to match `%4$s`.";
 
     /**
+     * Failure message for a mapping template that cannot be rendered with the values the policy provides, e.g. one
+     * that declares more format parameters than the policy supplies.
+     */
+    private static final String INVALID_TEMPLATE_TEMPLATE = "The mapping `%s` of the %s `%s` cannot be rendered: %s";
+
+    /**
      * Wraps a member of a logical constraint, so that an undefined member (e.g. a missing jwt claim) counts as
      * {@code false} instead of making the whole member list, and thus the logical constraint, undefined.
      */
     static final String LOGICAL_MEMBER_TEMPLATE = "true in [member_result | member_result := %s]";
+
+    /**
+     * Failure message for a permission key the mapper does not evaluate, e.g. a misspelled assignee or constraint.
+     */
+    private static final String UNKNOWN_PERMISSION_KEY_TEMPLATE = "The permission contains the unknown key `%s`.";
+
+    /**
+     * Permission keys that are accepted without a configured mapping.
+     */
+    private static final Set<String> STRUCTURAL_PERMISSION_KEYS = Set.of(TYPE_KEY, ID_KEY, ODRL_UID_KEY, ACTION_KEY,
+            ASSIGNER_KEY);
 
     private static final NamespacedValue ODRL_AND_SEQUENCE = new NamespacedValue("odrl", "andSequence");
     /**
@@ -84,6 +104,8 @@ public class OdrlMapper {
 
     private MappingResult mappingResult;
 
+    private EvaluationContext evaluationContext = EvaluationContext.HTTP;
+
     public OdrlMapper(ObjectMapper objectMapper, MappingConfiguration mappingConfiguration, Instance<TypeVerifier> typeVerifiers, LeftOperandMapper leftOperandMapper, ConstraintMapper constraintMapper, OperatorMapper operatorMapper, RightOperandMapper rightOperandMapper) {
         this.objectMapper = objectMapper;
         this.mappingConfiguration = mappingConfiguration;
@@ -94,8 +116,19 @@ public class OdrlMapper {
         this.rightOperandMapper = rightOperandMapper;
     }
 
+    /**
+     * Maps the policy for {@link EvaluationContext#HTTP}, i.e. for evaluation at the API gateway.
+     */
     public MappingResult mapOdrl(Map<String, Object> policy) {
+        return mapOdrl(policy, EvaluationContext.HTTP);
+    }
 
+    /**
+     * Maps the policy, emitting the rego-methods configured for the given evaluation context.
+     */
+    public MappingResult mapOdrl(Map<String, Object> policy, EvaluationContext evaluationContext) {
+
+        this.evaluationContext = evaluationContext;
         mappingResult = new MappingResult();
 
         try {
@@ -184,7 +217,11 @@ public class OdrlMapper {
         Optional.ofNullable(thePolicy.get(ASSIGNER_KEY)).ifPresent(topLevelElements::setAssigner);
         findAttributeKey(thePolicy, OdrlAttribute.ASSIGNEE)
                 .ifPresent(key -> topLevelElements.setAssignee(key, thePolicy.get(key)));
-        findAttributeKey(thePolicy, OdrlAttribute.TARGET)
+        mappingConfiguration.getKeys(OdrlAttribute.TARGET).stream()
+                .filter(thePolicy::containsKey)
+                // the policy's own uid is not a target; HTTP keeps reading it as one for backwards compatibility
+                .filter(key -> evaluationContext == EvaluationContext.HTTP || !ODRL_UID_KEY.equals(key))
+                .findFirst()
                 .ifPresent(key -> topLevelElements.setTarget(key, thePolicy.get(key)));
     }
 
@@ -205,21 +242,36 @@ public class OdrlMapper {
         }
     }
 
-    // for now, we only support assignee, target, action and constraints
+    /**
+     * Maps assignee, target, action and constraints of one permission. In {@link EvaluationContext#JSON}, target and
+     * assignee are optional and default to "the entity under evaluation" and "any subject".
+     */
     private void mapPermission(Map<String, Object> thePermission) throws MappingException {
+        // every permission is an alternative way to be allowed
+        mappingResult.startRuleGroup();
         if (thePermission.containsKey(TYPE_KEY) && !thePermission.get(TYPE_KEY).equals(TYPE_PERMISSION)) {
             mappingResult.addFailure("The object is not of a valid type odrl:Permission.");
         }
         if (!thePermission.containsKey(ACTION_KEY)) {
             mappingResult.addFailure("The permission does not contain an action.");
         }
+        // HTTP keeps them mandatory, so that a mistyped key cannot silently widen a gateway policy
+        boolean targetAndAssigneeRequired = evaluationContext == EvaluationContext.HTTP;
         Optional<String> targetKey = findAttributeKey(thePermission, OdrlAttribute.TARGET);
-        if (targetKey.isEmpty() && topLevelElements.getTarget().isEmpty()) {
+        boolean hasTarget = targetKey.isPresent() || topLevelElements.getTarget().isPresent();
+        if (!hasTarget && targetAndAssigneeRequired) {
             mappingResult.addFailure("The permission does not contain a target.");
         }
         Optional<String> assigneeKey = findAttributeKey(thePermission, OdrlAttribute.ASSIGNEE);
-        if (assigneeKey.isEmpty() && topLevelElements.getAssignee().isEmpty()) {
+        boolean hasAssignee = assigneeKey.isPresent() || topLevelElements.getAssignee().isPresent();
+        if (!hasAssignee && targetAndAssigneeRequired) {
             mappingResult.addFailure("The permission does not contain an assignee.");
+        }
+        // without mandatory target and assignee, an ignored (e.g. misspelled) key would silently widen the permission
+        if (evaluationContext == EvaluationContext.JSON) {
+            thePermission.keySet().stream()
+                    .filter(key -> !isKnownPermissionKey(key))
+                    .forEach(key -> mappingResult.addFailure(String.format(UNKNOWN_PERMISSION_KEY_TEMPLATE, key)));
         }
 
         if (mappingResult.isFailed()) {
@@ -231,13 +283,17 @@ public class OdrlMapper {
 
         mapAction(thePermission.get(ACTION_KEY));
 
-        String resolvedAssigneeKey = assigneeKey.orElseGet(() -> topLevelElements.getAssigneeKey().orElseThrow());
-        Object assigneeValue = assigneeKey.map(thePermission::get).orElseGet(() -> topLevelElements.getAssignee().orElseThrow());
-        mapAssignee(resolvedAssigneeKey, assigneeValue);
+        if (hasAssignee) {
+            String resolvedAssigneeKey = assigneeKey.orElseGet(() -> topLevelElements.getAssigneeKey().orElseThrow());
+            Object assigneeValue = assigneeKey.map(thePermission::get).orElseGet(() -> topLevelElements.getAssignee().orElseThrow());
+            mapAssignee(resolvedAssigneeKey, assigneeValue);
+        }
 
-        String resolvedTargetKey = targetKey.orElseGet(() -> topLevelElements.getTargetKey().orElseThrow());
-        Object targetValue = targetKey.map(thePermission::get).orElseGet(() -> topLevelElements.getTarget().orElseThrow());
-        mapTarget(resolvedTargetKey, targetValue);
+        if (hasTarget) {
+            String resolvedTargetKey = targetKey.orElseGet(() -> topLevelElements.getTargetKey().orElseThrow());
+            Object targetValue = targetKey.map(thePermission::get).orElseGet(() -> topLevelElements.getTarget().orElseThrow());
+            mapTarget(resolvedTargetKey, targetValue);
+        }
 
         for (Map.Entry<String, Object> entry : thePermission.entrySet()) {
             boolean isConstraint = constraintMapper.isConstraint(entry.getKey());
@@ -254,15 +310,21 @@ public class OdrlMapper {
         }
     }
 
+    private boolean isKnownPermissionKey(String key) {
+        return STRUCTURAL_PERMISSION_KEYS.contains(key)
+                || mappingConfiguration.getKeys(OdrlAttribute.TARGET).contains(key)
+                || mappingConfiguration.getKeys(OdrlAttribute.ASSIGNEE).contains(key)
+                || constraintMapper.isConstraint(key);
+    }
 
     private void mapTarget(String targetKey, Object theTarget) throws MappingException {
         NamespacedValue target = getNamespaced(targetKey);
 
-        try {
-            mapStringTarget(target, getStringOrByKey(theTarget, ID_KEY));
+        Optional<String> targetId = getTargetId(theTarget);
+        if (targetId.isPresent()) {
+            // outside the id lookup, so that a failure to map the id is reported instead of read as "it is a map"
+            mapStringTarget(target, targetId.get());
             return;
-        } catch (MappingException e) {
-            // no-op, it a map
         }
         Map<String, Object> targetMap = convertToMap(theTarget);
 
@@ -277,6 +339,14 @@ public class OdrlMapper {
             mapRefinementCollection(targetMap);
         } else {
             mappingResult.addFailure("%s is not a supported target.", type);
+        }
+    }
+
+    private Optional<String> getTargetId(Object theTarget) {
+        try {
+            return Optional.of(getStringOrByKey(theTarget, ID_KEY));
+        } catch (MappingException e) {
+            return Optional.empty();
         }
     }
 
@@ -386,7 +456,8 @@ public class OdrlMapper {
         String constraintsParameter = String.format("[%s]", constraintListStringJoiner);
         RegoMethod regoOperand = getFromConfig(OdrlAttribute.OPERAND, namespacedOperand);
         packagesToImport.add(regoOperand.regoPackage());
-        return new Constraint(String.format(regoOperand.regoMethod(), constraintsParameter), packagesToImport);
+        return new Constraint(formatTemplate(OdrlAttribute.OPERAND, namespacedOperand.toKey(), regoOperand, constraintsParameter),
+                packagesToImport);
     }
 
     private Map<String, Object> convertToMap(Object theObject) {
@@ -427,7 +498,7 @@ public class OdrlMapper {
                 if (theValue instanceof String stringValue) {
                     leftOperand = formatWithParameter(OdrlAttribute.LEFT_OPERAND, leftOperandType, leftOperandMethod, stringValue);
                 } else {
-                    leftOperand = String.format(leftOperandMethod.regoMethod(), theValue);
+                    leftOperand = formatTemplate(OdrlAttribute.LEFT_OPERAND, leftOperandType, leftOperandMethod, theValue);
                 }
             } else {
                 leftOperand = getUnparameterizedRegoMethod(OdrlAttribute.LEFT_OPERAND, leftOperandType, leftOperandMethod);
@@ -448,7 +519,7 @@ public class OdrlMapper {
         List<String> regoPackages = new ArrayList<>();
 
         if (rightOperandValue.isPresent() && rightOperandValue.get() instanceof List<?> valueList) {
-            mappedConstraint = String.format(operatorMethod.regoMethod(), leftOperand, valueList.stream().map(operand -> {
+            mappedConstraint = formatTemplate(OdrlAttribute.OPERATOR, operatorType, operatorMethod, leftOperand, valueList.stream().map(operand -> {
                 if (operand instanceof String stringOperand) {
                     return RegoString.quote(stringOperand);
                 } else {
@@ -459,7 +530,7 @@ public class OdrlMapper {
         } else {
             Object rightOperand;
             if (rightOperandValue.isEmpty()) {
-                RegoMethod ro = rightOperandMapper.getMethod(rightOperandType);
+                RegoMethod ro = forContext(rightOperandMapper.getMethod(rightOperandType));
                 rightOperand = getUnparameterizedRegoMethod(OdrlAttribute.RIGHT_OPERAND, rightOperandType, ro);
                 mappingResult.addImport(ro.regoPackage());
             } else if (rightOperandValue.get() instanceof String) {
@@ -468,7 +539,7 @@ public class OdrlMapper {
                 rightOperand = rightOperandValue.get();
             }
 
-            mappedConstraint = String.format(operatorMethod.regoMethod(), leftOperand, rightOperand);
+            mappedConstraint = formatTemplate(OdrlAttribute.OPERATOR, operatorType, operatorMethod, leftOperand, rightOperand);
             regoPackages.add(operatorMethod.regoPackage());
         }
 
@@ -479,10 +550,11 @@ public class OdrlMapper {
 
         List<String> additionalMappedConstraints = new ArrayList<>();
         for (String additionalConstraint : additionalConstraints) {
-            RegoMethod additionalConstraintRegoMethod = constraintMapper.getMethod(additionalConstraint);
+            RegoMethod additionalConstraintRegoMethod = forContext(constraintMapper.getMethod(additionalConstraint));
             Optional<?> additionalConstraintValue = constraintMapper.getValue(additionalConstraint, constraint.get(additionalConstraint));
             if (additionalConstraintValue.isPresent()) {
-                additionalMappedConstraints.add(String.format(additionalConstraintRegoMethod.regoMethod(), additionalConstraintValue.get()));
+                additionalMappedConstraints.add(formatTemplate(OdrlAttribute.CONSTRAINT, additionalConstraint,
+                        additionalConstraintRegoMethod, additionalConstraintValue.get()));
             } else {
                 additionalMappedConstraints.add(getUnparameterizedRegoMethod(OdrlAttribute.CONSTRAINT, additionalConstraint, additionalConstraintRegoMethod));
             }
@@ -492,13 +564,14 @@ public class OdrlMapper {
         if (additionalMappedConstraints.isEmpty()) {
             return new Constraint(mappedConstraint, regoPackages);
         } else {
-            RegoMethod mappedConstraintMethod = constraintMapper.getMethod(type);
+            RegoMethod mappedConstraintMethod = forContext(constraintMapper.getMethod(type));
             StringJoiner constraintListStringJoiner = new StringJoiner(",");
             constraintListStringJoiner.add(mappedConstraint);
             additionalMappedConstraints.forEach(constraintListStringJoiner::add);
             String constraintsParameter = String.format("[%s]", constraintListStringJoiner);
             regoPackages.add(mappedConstraintMethod.regoPackage());
-            return new Constraint(String.format(mappedConstraintMethod.regoMethod(), constraintsParameter), regoPackages);
+            return new Constraint(formatTemplate(OdrlAttribute.CONSTRAINT, type, mappedConstraintMethod, constraintsParameter),
+                    regoPackages);
         }
     }
 
@@ -593,7 +666,15 @@ public class OdrlMapper {
         RegoMap regoMap = Optional.ofNullable(namespacedMap.get(namespacedValue.namespace()))
                 .orElseThrow(() -> new MappingException(String.format("No mapping for `%s:%s` configured", odrlAttribute, namespacedValue.namespace())));
         return Optional.ofNullable(regoMap.get(namespacedValue.value()))
+                .map(this::forContext)
                 .orElseThrow(() -> new MappingException(String.format("No mapping for `%s:%s:%s` configured", odrlAttribute, namespacedValue.namespace(), namespacedValue.value())));
+    }
+
+    /**
+     * Resolves a configured mapping for the current evaluation context; {@code null} stays {@code null}.
+     */
+    private RegoMethod forContext(RegoMethod regoMethod) {
+        return regoMethod == null ? null : regoMethod.forContext(evaluationContext);
     }
 
     private void mapAction(Object theAction) throws MappingException {
@@ -622,7 +703,20 @@ public class OdrlMapper {
             throw new MappingException(String.format(INVALID_PARAMETER_TEMPLATE, odrlAttribute.getValue(), type,
                     parameter, regoMethod.parameterPattern()));
         }
-        return String.format(regoMethod.regoMethod(), RegoString.quote(parameter));
+        return formatTemplate(odrlAttribute, type, regoMethod, RegoString.quote(parameter));
+    }
+
+    /**
+     * Renders a mapping template. A template the arguments cannot fill (e.g. a missing format argument) fails the
+     * mapping with the offending key instead of escaping as an unchecked {@link IllegalFormatException}.
+     */
+    private String formatTemplate(OdrlAttribute odrlAttribute, String type, RegoMethod regoMethod, Object... arguments) throws MappingException {
+        try {
+            return String.format(regoMethod.regoMethod(), arguments);
+        } catch (IllegalFormatException e) {
+            throw new MappingException(String.format(INVALID_TEMPLATE_TEMPLATE, regoMethod.regoMethod(),
+                    odrlAttribute.getValue(), type, e.getMessage()), e);
+        }
     }
 
     /**

@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.inject.Instance;
 import org.fiware.odrl.jsonld.EvaluationContext;
-import org.fiware.odrl.jsonld.JsonLdHandler;
 import org.fiware.odrl.mapping.ConstraintMapper;
 import org.fiware.odrl.mapping.LeftOperandMapper;
 import org.fiware.odrl.mapping.MappingConfiguration;
@@ -26,7 +25,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 
 import java.io.InputStream;
-import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -59,6 +57,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class GenericJsonValidationTest {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    /** Suffix of the assignee keys ({@code odrl:assignee}, {@code json:assignee}). */
+    private static final String ASSIGNEE_SUFFIX = ":assignee";
 
     /** The test package name used when generating rego from MappingResult. */
     private static final String TEST_PACKAGE_NAME = "test_policy";
@@ -167,7 +167,8 @@ public class GenericJsonValidationTest {
     static Stream<Arguments> jsonTargetMappings() {
         return Stream.of(
                 Arguments.of("uid", "generic.target"),
-                Arguments.of("target", "generic.target")
+                Arguments.of("target", "generic.target"),
+                Arguments.of("payloadTarget", "generic.target")
         );
     }
 
@@ -194,6 +195,54 @@ public class GenericJsonValidationTest {
         return Stream.of(
                 Arguments.of("assignee"),
                 Arguments.of("any")
+        );
+    }
+
+    /**
+     * Verifies the rendered target or assignee rule per evaluation context.
+     */
+    @ParameterizedTest(name = "{0}={1} in {2} -> {3}")
+    @MethodSource("targetAndAssigneeRules")
+    @DisplayName("Target and assignee should resolve per evaluation context")
+    void testTargetAndAssigneeRules(String key, String value, EvaluationContext context, String expectedRule) {
+        Map<String, Object> permission = new LinkedHashMap<>();
+        permission.put("odrl:action", Map.of("@id", "json:read"));
+        // the attribute not under test gets a fixed value, as target and assignee are mandatory in HTTP mode
+        if (key.endsWith(ASSIGNEE_SUFFIX)) {
+            permission.put("odrl:target", "urn:example:resource");
+        } else {
+            permission.put("odrl:assignee", "json:any");
+        }
+        permission.put(key, value);
+        Map<String, Object> policy = new LinkedHashMap<>();
+        policy.put("@type", "odrl:Policy");
+        policy.put("odrl:uid", "urn:example:policy:target-assignee");
+        policy.put("odrl:permission", permission);
+
+        MappingResult result = createMapper().mapOdrl(policy, context);
+
+        assertFalse(result.isFailed(), "Mapping should not fail: " + result.getFailureReasons());
+        assertTrue(result.getRego(TEST_PACKAGE_NAME).contains(expectedRule),
+                String.format("Expected %s in %s mode", expectedRule, context));
+    }
+
+    static Stream<Arguments> targetAndAssigneeRules() {
+        String target = "urn:ngsi-ld:product-offering:42";
+        String did = "did:web:a.example.org";
+        String genericTarget = "odrl_target.is_target(generic.target,\"" + target + "\")";
+        String helperTarget = "odrl_target.is_target(helper.target,\"" + target + "\")";
+        String genericAssignee = "odrl_assignee.is_user(generic.identity,\"" + did + "\")";
+        return Stream.of(
+                Arguments.of("odrl:target", target, EvaluationContext.JSON, genericTarget),
+                Arguments.of("odrl:uid", target, EvaluationContext.JSON, genericTarget),
+                Arguments.of("json:target", target, EvaluationContext.JSON, genericTarget),
+                Arguments.of("json:payloadTarget", target, EvaluationContext.JSON, genericTarget),
+                Arguments.of("odrl:target", target, EvaluationContext.HTTP, helperTarget),
+                Arguments.of("odrl:uid", target, EvaluationContext.HTTP, helperTarget),
+                Arguments.of("odrl:assignee", did, EvaluationContext.JSON, genericAssignee),
+                Arguments.of("json:assignee", did, EvaluationContext.JSON, genericAssignee),
+                Arguments.of("odrl:assignee", did, EvaluationContext.HTTP,
+                        "odrl_assignee.is_user(helper.issuer,\"" + did + "\")")
         );
     }
 
@@ -512,7 +561,6 @@ public class GenericJsonValidationTest {
         Map<String, Object> invalidPolicy = new LinkedHashMap<>();
         invalidPolicy.put("@type", "invalid:Type");
         invalidPolicy.put("odrl:uid", "urn:example:invalid");
-        invalidPolicy.put("pap:evaluationContext", "json");
         invalidPolicy.put("odrl:permission", Map.of(
                 "odrl:action", Map.of("@id", "json:read"),
                 "odrl:target", "urn:example:resource",
@@ -535,7 +583,6 @@ public class GenericJsonValidationTest {
         Map<String, Object> noPermissionPolicy = new LinkedHashMap<>();
         noPermissionPolicy.put("@type", "odrl:Policy");
         noPermissionPolicy.put("odrl:uid", "urn:example:no-perm");
-        noPermissionPolicy.put("pap:evaluationContext", "json");
         // No odrl:permission
 
         MappingResult result = mapper.mapOdrl(noPermissionPolicy);
@@ -577,7 +624,6 @@ public class GenericJsonValidationTest {
         Map<String, Object> policy = new LinkedHashMap<>();
         policy.put("@type", "odrl:Policy");
         policy.put("odrl:uid", "urn:example:policy:json-read-7001");
-        policy.put("pap:evaluationContext", "json");
 
         Map<String, Object> permission = new LinkedHashMap<>();
         permission.put("odrl:target", "urn:example:resource:1");
@@ -597,7 +643,6 @@ public class GenericJsonValidationTest {
         Map<String, Object> policy = new LinkedHashMap<>();
         policy.put("@type", "odrl:Policy");
         policy.put("odrl:uid", "urn:example:policy:json-constraint-7002");
-        policy.put("pap:evaluationContext", "json");
 
         Map<String, Object> constraint = new LinkedHashMap<>();
         constraint.put("odrl:leftOperand", "json:payloadType");
@@ -718,19 +763,5 @@ public class GenericJsonValidationTest {
         return new OdrlMapper(OBJECT_MAPPER, mappingConfiguration,
                 typeVerifiers, leftOperandMapper, constraintMapper,
                 operatorMapper, rightOperandMapper);
-    }
-
-    /**
-     * Creates a minimal {@link JsonLdHandler} with only the
-     * {@link ObjectMapper} injected (via reflection). This is sufficient for
-     * {@code detectEvaluationContext}, which only parses JSON.
-     */
-    private JsonLdHandler createJsonLdHandler() throws Exception {
-        JsonLdHandler handler = new JsonLdHandler();
-        Field objectMapperField =
-                JsonLdHandler.class.getDeclaredField("objectMapper");
-        objectMapperField.setAccessible(true);
-        objectMapperField.set(handler, OBJECT_MAPPER);
-        return handler;
     }
 }

@@ -1,0 +1,12 @@
+{
+  "payload": {
+    "action": "read",
+    "resource": {
+      "id": "urn:ngsi-ld:product-offering:43",
+      "lifecycleStatus": "Launched"
+    }
+  },
+  "subject": {
+    "identity": "did:web:a.example.org"
+  }
+}

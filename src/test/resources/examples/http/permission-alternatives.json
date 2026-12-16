@@ -1,0 +1,50 @@
+{
+  "@context": {
+    "odrl": "http://www.w3.org/ns/odrl/2/"
+  },
+  "@id": "https://mp-operation.org/policy/common/permission-alternatives",
+  "odrl:uid": "https://mp-operation.org/policy/common/permission-alternatives",
+  "@type": "odrl:Policy",
+  "odrl:permission": [
+    {
+      "odrl:assigner": {
+        "@id": "https://www.mp-operation.org/"
+      },
+      "odrl:target": "urn:ngsi-ld:product-offering:62d4f929-d29d-4070-ae1f-9fe7dd1de5f6",
+      "odrl:assignee": {
+        "@id": "vc:any"
+      },
+      "odrl:action": {
+        "@id": "odrl:read"
+      },
+      "odrl:constraint": {
+        "@type": "odrl:Constraint",
+        "http:jwtValue": "$.iss",
+        "odrl:operator": {
+          "@id": "odrl:eq"
+        },
+        "odrl:rightOperand": "https://other-issuer.org"
+      }
+    },
+    {
+      "odrl:assigner": {
+        "@id": "https://www.mp-operation.org/"
+      },
+      "odrl:target": "urn:ngsi-ld:product-offering:62d4f929-d29d-4070-ae1f-9fe7dd1de5f6",
+      "odrl:assignee": {
+        "@id": "vc:any"
+      },
+      "odrl:action": {
+        "@id": "odrl:read"
+      },
+      "odrl:constraint": {
+        "@type": "odrl:Constraint",
+        "http:jwtValue": "$.iss",
+        "odrl:operator": {
+          "@id": "odrl:eq"
+        },
+        "odrl:rightOperand": "https://trusted-issuer.org"
+      }
+    }
+  ]
+}
